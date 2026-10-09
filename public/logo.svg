@@ -1,0 +1,34 @@
+<svg width="240" height="60" viewBox="0 0 240 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="p-navy" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F2D4A" />
+      <stop offset="100%" stop-color="#1A4974" />
+    </linearGradient>
+    <linearGradient id="p-emerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="p-orbit" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D1F7E7" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+  </defs>
+
+  <!-- Logo Mark -->
+  <g transform="translate(5, 5)">
+    <rect x="10" y="8" width="10" height="34" rx="3" fill="url(#p-navy)" />
+    <rect x="13" y="13" width="4" height="3" rx="1" fill="#D1F7E7" opacity="0.8" />
+    <rect x="13" y="19" width="4" height="3" rx="1" fill="#D1F7E7" opacity="0.8" />
+    <rect x="13" y="25" width="4" height="3" rx="1" fill="#D1F7E7" opacity="0.8" />
+    <rect x="13" y="31" width="4" height="3" rx="1" fill="#D1F7E7" opacity="0.8" />
+
+    <path d="M 20 8 H 34 C 41 8 45 12 45 19 C 45 26 41 30 34 30 H 20 V 8 Z" fill="url(#p-emerald)" />
+    <path d="M 20 15 H 32 C 34 15 36 16 36 19 C 36 22 34 23 32 23 H 20 V 15 Z" fill="#FAFCFB" />
+    <path d="M 6 38 Q 24 48 47 34" stroke="url(#p-orbit)" stroke-width="3" stroke-linecap="round" />
+    <circle cx="47" cy="34" r="2.5" fill="#10B981" />
+  </g>
+
+  <!-- Wordmark -->
+  <text x="65" y="36" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="26" fill="#0F2D4A" letter-spacing="-0.5">Prop<tspan fill="#10B981">Nexa</tspan></text>
+  <text x="66" y="48" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="8" fill="#64748B" letter-spacing="1.5">PROPERTY + NEXT-GEN TECH</text>
+</svg>

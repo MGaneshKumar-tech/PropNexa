@@ -1,0 +1,382 @@
+'use client'
+
+import React, { useState } from 'react'
+import Link from 'next/link'
+import { useParams } from 'next/navigation'
+import { 
+  Building2, 
+  MapPin, 
+  ShieldCheck, 
+  CheckCircle2, 
+  FileText, 
+  Bed, 
+  Bath, 
+  Maximize, 
+  Sparkles, 
+  MessageSquare, 
+  FileCheck2,
+  Calendar,
+  Lock,
+  Heart,
+  Layers,
+  ArrowLeft,
+  X,
+  Info,
+  UserCheck,
+  Award
+} from 'lucide-react'
+import { Header } from '@/components/layout/Header'
+import { Footer } from '@/components/layout/Footer'
+import { Button } from '@/components/ui/Button'
+import { Badge } from '@/components/ui/Badge'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
+import { InquiryModal } from '@/components/ui/InquiryModal'
+
+export default function PropertyDetailPage() {
+  const params = useParams()
+  const propertyId = (params?.id as string) || 'prop-1'
+
+  const [isInquiryOpen, setIsInquiryOpen] = useState(false)
+  const [isFavorite, setIsFavorite] = useState(false)
+  const [activeImageIdx, setActiveImageIdx] = useState(0)
+
+  // Demo dataset repository
+  const propertiesData: Record<string, any> = {
+    'prop-1': {
+      id: 'prop-1',
+      title: 'Modern 3BHK Apartment with Sea View',
+      category: 'Residential',
+      sub_category: 'Apartment',
+      listing_type: 'rent',
+      price: 45000,
+      security_deposit: 150000,
+      area_sqft: 1850,
+      bedrooms: 3,
+      bathrooms: 3,
+      city: 'Chennai',
+      state: 'Tamil Nadu',
+      pincode: '600020',
+      address: 'Gandhi Nagar, Adyar, Chennai, Tamil Nadu',
+      description: 'Beautifully designed 3 BHK luxury apartment located in the prime locality of Adyar, Chennai. Features sea views, 24/7 power backup, covered car parking, and modular kitchen fittings.',
+      verification_stage: 'Approved & Listed',
+      owner_name: 'Dr. R. Sundaram (NRI Landlord)',
+      amenities: ['Power Backup', 'Covered Car Parking', 'Security Guard', 'Modular Kitchen', 'Sea View Balcony', 'Elevator'],
+      estimated_rent_min: 42000,
+      estimated_rent_max: 47500,
+      images: [
+        'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
+        'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80',
+      ],
+    },
+    'prop-2': {
+      id: 'prop-2',
+      title: 'Prime Commercial Office Space in Tech Hub',
+      category: 'Commercial',
+      sub_category: 'Office Space',
+      listing_type: 'lease',
+      price: 120000,
+      security_deposit: 600000,
+      area_sqft: 3400,
+      bedrooms: 0,
+      bathrooms: 2,
+      city: 'Bangalore',
+      state: 'Karnataka',
+      pincode: '560038',
+      address: '100 Feet Road, Indiranagar, Bangalore, Karnataka',
+      description: 'Fully furnished commercial office space ready for immediate tech startup/corporate deployment. Features high-speed fiber internet, server room, and 100% DG power backup.',
+      verification_stage: 'Approved & Listed',
+      owner_name: 'M. K. Sharma (Commercial Property Owner)',
+      amenities: ['Centralized AC', '100% DG Power Backup', 'Covered Parking', 'High-Speed Fiber', '24/7 Security'],
+      estimated_rent_min: 110000,
+      estimated_rent_max: 125000,
+      images: [
+        'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80',
+        'https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=800&q=80',
+      ],
+    },
+    'prop-3': {
+      id: 'prop-3',
+      title: 'Gated Villa Plot with Clear Patta Title',
+      category: 'Land',
+      sub_category: 'Plot',
+      listing_type: 'sale',
+      price: 6500000,
+      security_deposit: 0,
+      area_sqft: 2400,
+      bedrooms: 0,
+      bathrooms: 0,
+      city: 'Coimbatore',
+      state: 'Tamil Nadu',
+      pincode: '641004',
+      address: 'Avinashi Road, Peelamedu, Coimbatore',
+      description: 'DTCP-approved gated community plot with individual Patta. Ready for immediate villa construction with blacktop roads and underground drainage.',
+      verification_stage: 'Approved & Listed',
+      owner_name: 'K. V. Ramanathan (Plot Developer)',
+      amenities: ['DTCP Approved', 'Blacktop Road', 'Underground Drainage', 'Street Lights', 'Gated Entrance'],
+      estimated_rent_min: 6200000,
+      estimated_rent_max: 6800000,
+      images: [
+        'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80',
+      ],
+    }
+  }
+
+  const property = propertiesData[propertyId] || propertiesData['prop-1']
+
+  const getApplyButtonLabel = (type: string) => {
+    if (type === 'rent') return 'Apply for Rent'
+    if (type === 'lease') return 'Apply for Lease'
+    if (type === 'sale') return 'Start Purchase Application'
+    return 'Submit Application'
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
+      <Header />
+
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
+        
+        {/* Navigation Breadcrumb & Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6">
+          <div className="space-y-1.5">
+            <div className="flex items-center flex-wrap gap-2">
+              <Link href="/explore" className="text-xs text-gray-500 hover:text-[#10B981] flex items-center gap-1 font-semibold mr-2">
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to Explore
+              </Link>
+              <Badge variant="mint" className="gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" /> Evidence Checked
+              </Badge>
+              <Badge variant="neutral" className="uppercase text-[10px] tracking-wider font-extrabold">
+                {property.category} • {property.sub_category}
+              </Badge>
+              <Badge variant="emerald" className="uppercase text-[10px]">
+                For {property.listing_type}
+              </Badge>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F2D4A] tracking-tight">{property.title}</h1>
+            <p className="text-xs text-gray-500 flex items-center gap-1">
+              <MapPin className="w-3.5 h-3.5 text-gray-400" /> {property.address}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 text-left md:text-right">
+            <div>
+              <span className="text-[10px] text-gray-400 block uppercase font-extrabold tracking-wider">Asking Price</span>
+              <span className="text-3xl font-extrabold text-[#0F2D4A]">
+                ₹ {property.price.toLocaleString('en-IN')}
+                {property.listing_type === 'rent' && <span className="text-sm font-normal text-gray-500"> / mo</span>}
+                {property.listing_type === 'lease' && <span className="text-sm font-normal text-gray-500"> / yr</span>}
+              </span>
+            </div>
+
+            <button
+              onClick={() => setIsFavorite(!isFavorite)}
+              className={`p-3 rounded-2xl border transition-all ${
+                isFavorite ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-gray-200 text-gray-500 hover:bg-slate-50'
+              }`}
+              title="Save to favorites"
+            >
+              <Heart className={`w-5 h-5 ${isFavorite ? 'fill-current' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        {/* Gallery / Image Viewer */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2 h-80 sm:h-96 rounded-2xl overflow-hidden bg-slate-100 relative group">
+            <img src={property.images[activeImageIdx]} alt={property.title} className="w-full h-full object-cover transition-all" />
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-1 gap-4 h-80 sm:h-96">
+            {property.images.map((img: string, idx: number) => (
+              <button
+                key={idx}
+                onClick={() => setActiveImageIdx(idx)}
+                className={`h-full rounded-2xl overflow-hidden bg-slate-100 border-2 transition-all ${
+                  activeImageIdx === idx ? 'border-[#10B981] scale-[0.98]' : 'border-transparent opacity-80 hover:opacity-100'
+                }`}
+              >
+                <img src={img} alt="Gallery thumbnail" className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Main Details & Sidebar */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          
+          {/* Main Info */}
+          <div className="lg:col-span-8 space-y-6">
+            
+            {/* Highlights Grid */}
+            <div className="grid grid-cols-3 gap-4 bg-white p-4 rounded-2xl border border-gray-200 text-center shadow-xs">
+              <div>
+                <span className="text-xs text-gray-400 block font-semibold uppercase">Super Area</span>
+                <span className="text-base font-extrabold text-[#0F2D4A] flex items-center justify-center gap-1 mt-1">
+                  <Maximize className="w-4 h-4 text-[#10B981]" /> {property.area_sqft} Sq.Ft
+                </span>
+              </div>
+              <div>
+                <span className="text-xs text-gray-400 block font-semibold uppercase">Bedrooms</span>
+                <span className="text-base font-extrabold text-[#0F2D4A] flex items-center justify-center gap-1 mt-1">
+                  <Bed className="w-4 h-4 text-[#10B981]" /> {property.bedrooms || '-'} BHK
+                </span>
+              </div>
+              <div>
+                <span className="text-xs text-gray-400 block font-semibold uppercase">Bathrooms</span>
+                <span className="text-base font-extrabold text-[#0F2D4A] flex items-center justify-center gap-1 mt-1">
+                  <Bath className="w-4 h-4 text-[#10B981]" /> {property.bathrooms || '-'} Baths
+                </span>
+              </div>
+            </div>
+
+            {/* Description */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Property Overview & Details</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs sm:text-sm text-gray-600 leading-relaxed space-y-3">
+                <p>{property.description}</p>
+              </CardContent>
+            </Card>
+
+            {/* Verification Breakdown */}
+            <Card className="border-emerald-200 bg-emerald-50/20">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2 text-base text-[#0F2D4A]">
+                    <ShieldCheck className="w-5 h-5 text-[#10B981]" />
+                    PropNexa Verification Evidence Summary
+                  </CardTitle>
+                  <Badge variant="mint">Verified Listing</Badge>
+                </div>
+                <CardDescription className="text-xs">
+                  Administrative proof checks performed prior to publishing.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="bg-white p-3 rounded-xl border border-emerald-100 space-y-1">
+                    <span className="font-bold text-[#0F2D4A] flex items-center gap-1">
+                      <UserCheck className="w-3.5 h-3.5 text-[#10B981]" /> Identity Checked
+                    </span>
+                    <p className="text-gray-500 text-[11px]">Owner identity and contact credentials validated.</p>
+                  </div>
+                  <div className="bg-white p-3 rounded-xl border border-emerald-100 space-y-1">
+                    <span className="font-bold text-[#0F2D4A] flex items-center gap-1">
+                      <FileCheck2 className="w-3.5 h-3.5 text-[#10B981]" /> Evidence Reviewed
+                    </span>
+                    <p className="text-gray-500 text-[11px]">Patta certificate and registered sale deed reviewed.</p>
+                  </div>
+                  <div className="bg-white p-3 rounded-xl border border-emerald-100 space-y-1">
+                    <span className="font-bold text-[#0F2D4A] flex items-center gap-1">
+                      <Award className="w-3.5 h-3.5 text-[#10B981]" /> Listing Moderated
+                    </span>
+                    <p className="text-gray-500 text-[11px]">Duplicate checks & physical parameters verified.</p>
+                  </div>
+                </div>
+
+                {/* Responsible Disclaimer */}
+                <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+                  <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Verification Notice:</strong> PropNexa verification checks evidence documents to prevent fake listings. It does not replace official government land registry searches or formal legal title opinions.
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Amenities */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Amenities & Facilities</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                  {property.amenities.map((item: string, idx: number) => (
+                    <div key={idx} className="flex items-center gap-2 bg-gray-50 p-2.5 rounded-lg text-gray-700 font-medium">
+                      <CheckCircle2 className="w-4 h-4 text-[#10B981]" /> {item}
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+          </div>
+
+          {/* Sidebar CTA & ML Estimate Widget */}
+          <div className="lg:col-span-4 space-y-6">
+            
+            {/* Primary Action Box */}
+            <Card className="border-[#10B981]/40 shadow-lg">
+              <CardHeader className="bg-gradient-to-r from-[#0F2D4A] to-[#1A4974] text-white rounded-t-xl">
+                <CardTitle className="text-white text-base">Take Action on this Property</CardTitle>
+                <CardDescription className="text-slate-300 text-xs">
+                  Listed by: {property.owner_name}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4 pt-4">
+                {property.security_deposit > 0 && (
+                  <div className="text-xs space-y-2 bg-gray-50 p-3 rounded-xl">
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Security Deposit:</span>
+                      <span className="font-bold text-gray-800">₹ {property.security_deposit.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Primary Action Button (Dynamically Contextualized) */}
+                <Link href={`/property/${property.id}/apply`} className="block">
+                  <Button variant="secondary" size="lg" className="w-full font-bold shadow-sm">
+                    {getApplyButtonLabel(property.listing_type)}
+                  </Button>
+                </Link>
+
+                <Button
+                  onClick={() => setIsInquiryOpen(true)}
+                  variant="outline"
+                  size="md"
+                  className="w-full font-bold gap-1.5"
+                >
+                  <MessageSquare className="w-4 h-4 text-[#0F2D4A]" />
+                  Inquire / Contact Owner
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* Responsible ML Valuation Card */}
+            <Card className="bg-[#0F2D4A] text-white border-slate-800">
+              <CardHeader>
+                <Badge variant="mint" className="w-fit mb-1 gap-1">
+                  <Sparkles className="w-3.5 h-3.5 text-[#10B981]" /> Decision Support Intelligence
+                </Badge>
+                <CardTitle className="text-white text-sm">Estimated Fair Valuation Range</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="text-xl font-extrabold text-[#10B981]">
+                  ₹ {property.estimated_rent_min.toLocaleString('en-IN')} – ₹ {property.estimated_rent_max.toLocaleString('en-IN')}
+                </div>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  Calculated from historical local benchmarks, location density, and sqft analysis. Intended as a decision-support guidance signal for user evaluation.
+                </p>
+              </CardContent>
+            </Card>
+
+          </div>
+
+        </div>
+
+        {/* Direct Inquiry Modal */}
+        <InquiryModal
+          isOpen={isInquiryOpen}
+          onClose={() => setIsInquiryOpen(false)}
+          propertyTitle={property.title}
+          ownerName={property.owner_name}
+        />
+
+      </main>
+
+      <Footer />
+    </div>
+  )
+}

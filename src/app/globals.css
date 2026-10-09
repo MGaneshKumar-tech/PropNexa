@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --background: 210 20% 98%; /* #FAFCFB Warm white */
+    --foreground: 215 40% 12%; /* Dark Slate Navy */
+    
+    --card: 0 0% 100%;
+    --card-foreground: 215 40% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 40% 12%;
+
+    --primary: 210 66% 17%; /* #0F2D4A Primary Navy */
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 160 84% 39%; /* #10B981 Emerald */
+    --secondary-foreground: 0 0% 100%;
+
+    --accent: 156 65% 90%; /* #D1F7E7 Mint */
+    --accent-foreground: 210 66% 17%;
+
+    --muted: 210 20% 94%;
+    --muted-foreground: 215 16% 47%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 160 84% 39%;
+
+    --radius: 0.625rem;
+  }
+}
+
+:root {
+  --navy: #0F2D4A;
+  --emerald: #10B981;
+  --mint: #D1F7E7;
+  --warm-white: #FAFCFB;
+}
+
+body {
+  background-color: var(--warm-white);
+  color: #0F2D4A;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Glassmorphism & Card Utility Classes */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(15, 45, 74, 0.08);
+}
+
+.navy-gradient {
+  background: linear-gradient(135deg, #0F2D4A 0%, #1A4974 100%);
+}
+
+.emerald-gradient {
+  background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+}
+
+.hero-gradient {
+  background: radial-gradient(circle at 50% 0%, rgba(209, 247, 231, 0.4) 0%, rgba(250, 252, 251, 1) 70%);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Accessible animations */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================
+   Branded Intro Entry Experience & Flash Prevention
+   ========================================== */
+
+/* Initial pending state: Intro visible, main app hidden */
+html.intro-pending #app-content {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+html.intro-pending #branded-intro-container {
+  display: flex !important;
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Reveal transition phase: Intro fading out, main app fading in */
+html.intro-revealing #app-content {
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.intro-revealing #branded-intro-container {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Final / Skip state: Intro hidden, main app visible */
+html.intro-skip #branded-intro-container,
+html.intro-done #branded-intro-container {
+  display: none !important;
+}
+
+html.intro-skip #app-content,
+html.intro-done #app-content {
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+

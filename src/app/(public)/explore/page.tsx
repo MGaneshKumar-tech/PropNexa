@@ -1,0 +1,355 @@
+'use client'
+
+import React, { useState, useMemo, useEffect, Suspense } from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { 
+  Search, 
+  Filter, 
+  MapPin, 
+  Building2, 
+  ShieldCheck, 
+  Layers, 
+  RotateCcw, 
+  Sparkles,
+  ArrowUpDown,
+  FolderOpen
+} from 'lucide-react'
+import { Header } from '@/components/layout/Header'
+import { Footer } from '@/components/layout/Footer'
+import { Button } from '@/components/ui/Button'
+import { Badge } from '@/components/ui/Badge'
+import { PropertyCard, PropertyItem } from '@/components/ui/PropertyCard'
+import { CompareModal, PropertyCompareItem } from '@/components/ui/CompareModal'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { PropertyCardSkeleton } from '@/components/ui/Skeleton'
+
+// Comprehensive sample dataset representing multi-category listings
+const DEMO_PROPERTIES: PropertyCompareItem[] = [
+  {
+    id: 'prop-1',
+    title: 'Modern 3BHK Apartment with Sea View',
+    category: 'residential',
+    sub_category: 'Apartment',
+    listing_type: 'rent',
+    price: 45000,
+    area_sqft: 1850,
+    bedrooms: 3,
+    bathrooms: 3,
+    city: 'Chennai',
+    verification_stage: 'Approved & Listed',
+    image_url: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
+  },
+  {
+    id: 'prop-2',
+    title: 'Prime Commercial Office Space in Tech Hub',
+    category: 'commercial',
+    sub_category: 'Office',
+    listing_type: 'lease',
+    price: 120000,
+    area_sqft: 3400,
+    bedrooms: 0,
+    bathrooms: 2,
+    city: 'Bangalore',
+    verification_stage: 'Approved & Listed',
+    image_url: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
+  },
+  {
+    id: 'prop-3',
+    title: 'Gated Villa Plot with Clear Patta Title',
+    category: 'land',
+    sub_category: 'Plot',
+    listing_type: 'sale',
+    price: 6500000,
+    area_sqft: 2400,
+    bedrooms: 0,
+    bathrooms: 0,
+    city: 'Coimbatore',
+    verification_stage: 'Approved & Listed',
+    image_url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80',
+  },
+  {
+    id: 'prop-4',
+    title: 'Luxury 4BHK Independent Villa with Private Garden',
+    category: 'residential',
+    sub_category: 'House',
+    listing_type: 'sale',
+    price: 18500000,
+    area_sqft: 4200,
+    bedrooms: 4,
+    bathrooms: 4,
+    city: 'Chennai',
+    verification_stage: 'Approved & Listed',
+    image_url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=800&q=80',
+  },
+  {
+    id: 'prop-5',
+    title: 'High-Tech Industrial Warehouse Facility',
+    category: 'warehouse',
+    sub_category: 'Warehouse',
+    listing_type: 'lease',
+    price: 250000,
+    area_sqft: 12000,
+    bedrooms: 0,
+    bathrooms: 4,
+    city: 'Hosur',
+    verification_stage: 'Approved & Listed',
+    image_url: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80',
+  },
+  {
+    id: 'prop-6',
+    title: 'Adyar Riverfront 2BHK Furnished Flat',
+    category: 'residential',
+    sub_category: 'Apartment',
+    listing_type: 'rent',
+    price: 32000,
+    area_sqft: 1250,
+    bedrooms: 2,
+    bathrooms: 2,
+    city: 'Chennai',
+    verification_stage: 'Approved & Listed',
+    image_url: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
+  },
+]
+
+function ExploreContent() {
+  const searchParams = useSearchParams()
+  const initialCategory = searchParams?.get('category') || ''
+  const initialType = searchParams?.get('type') || ''
+  const initialQuery = searchParams?.get('q') || ''
+
+  const [keyword, setKeyword] = useState(initialQuery)
+  const [category, setCategory] = useState(initialCategory)
+  const [listingType, setListingType] = useState(initialType)
+  const [city, setCity] = useState('')
+  const [sortBy, setSortBy] = useState('newest')
+  
+  // Interactive Favorites & Compare
+  const [favorites, setFavorites] = useState<string[]>([])
+  const [compareItems, setCompareItems] = useState<PropertyCompareItem[]>([])
+  const [isCompareOpen, setIsCompareOpen] = useState(false)
+
+  useEffect(() => {
+    if (initialCategory) setCategory(initialCategory)
+    if (initialType) setListingType(initialType)
+    if (initialQuery) setKeyword(initialQuery)
+  }, [initialCategory, initialType, initialQuery])
+
+  const toggleFavorite = (id: string) => {
+    setFavorites((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+  }
+
+  const toggleCompare = (item: PropertyCompareItem) => {
+    setCompareItems((prev) => {
+      const exists = prev.some((p) => p.id === item.id)
+      if (exists) return prev.filter((p) => p.id !== item.id)
+      if (prev.length >= 3) {
+        alert('You can compare up to 3 properties side-by-side.')
+        return prev
+      }
+      return [...prev, item]
+    })
+  }
+
+  const resetFilters = () => {
+    setKeyword('')
+    setCategory('')
+    setListingType('')
+    setCity('')
+    setSortBy('newest')
+  }
+
+  const filteredProperties = useMemo(() => {
+    return DEMO_PROPERTIES.filter((item) => {
+      const matchKeyword =
+        !keyword ||
+        item.title.toLowerCase().includes(keyword.toLowerCase()) ||
+        item.city.toLowerCase().includes(keyword.toLowerCase())
+      const matchCategory = !category || category === 'all' || item.category === category
+      const matchListingType = !listingType || listingType === 'all' || item.listing_type === listingType
+      const matchCity = !city || item.city.toLowerCase() === city.toLowerCase()
+
+      return matchKeyword && matchCategory && matchListingType && matchCity
+    }).sort((a, b) => {
+      if (sortBy === 'price_low') return a.price - b.price
+      if (sortBy === 'price_high') return b.price - a.price
+      return 0
+    })
+  }, [keyword, category, listingType, city, sortBy])
+
+  return (
+    <div className="space-y-8">
+      {/* Header Title Section */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-6">
+        <div>
+          <Badge variant="mint" className="mb-2">Verified Real-Estate Directory</Badge>
+          <h1 className="text-3xl font-extrabold text-[#0F2D4A]">Explore Verified Properties</h1>
+          <p className="text-xs sm:text-sm text-gray-500 mt-1">
+            Browse residential, commercial, land, and warehouse assets with Patta title evidence checks.
+          </p>
+        </div>
+
+        {compareItems.length > 0 && (
+          <Button
+            onClick={() => setIsCompareOpen(true)}
+            variant="secondary"
+            className="font-bold gap-2 animate-in fade-in"
+          >
+            <Layers className="w-4 h-4" />
+            Compare ({compareItems.length}/3)
+          </Button>
+        )}
+      </div>
+
+      {/* Filter Controls Panel */}
+      <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          
+          {/* Search Input */}
+          <div className="lg:col-span-2">
+            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+              Keyword / Location
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                placeholder="Search title, city, locality..."
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                className="w-full pl-9 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+              />
+            </div>
+          </div>
+
+          {/* Category Select */}
+          <div>
+            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+              Category
+            </label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+            >
+              <option value="">All Categories</option>
+              <option value="residential">Residential</option>
+              <option value="commercial">Commercial</option>
+              <option value="land">Plots & Land</option>
+              <option value="warehouse">Warehouse</option>
+            </select>
+          </div>
+
+          {/* Listing Type Select */}
+          <div>
+            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+              Listing Type
+            </label>
+            <select
+              value={listingType}
+              onChange={(e) => setListingType(e.target.value)}
+              className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+            >
+              <option value="">All Deal Types</option>
+              <option value="rent">For Rent</option>
+              <option value="lease">Long Lease</option>
+              <option value="sale">For Sale</option>
+            </select>
+          </div>
+
+          {/* Sort Select */}
+          <div>
+            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+              Sort By
+            </label>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+            >
+              <option value="newest">Newest First</option>
+              <option value="price_low">Price: Low to High</option>
+              <option value="price_high">Price: High to Low</option>
+            </select>
+          </div>
+
+        </div>
+
+        {/* Result Stats & Reset */}
+        <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs text-gray-500 font-semibold">
+          <span>Showing {filteredProperties.length} verified listings</span>
+          {(keyword || category || listingType || city) && (
+            <button
+              onClick={resetFilters}
+              className="text-[#10B981] hover:underline flex items-center gap-1 font-bold cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset All Filters
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Property Grid or Empty State */}
+      {filteredProperties.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredProperties.map((property) => {
+            const isFav = favorites.includes(property.id)
+            const isCompared = compareItems.some((p) => p.id === property.id)
+
+            return (
+              <PropertyCard
+                key={property.id}
+                property={{
+                  ...property,
+                  is_favorite: isFav,
+                }}
+                isCompared={isCompared}
+                onToggleCompare={toggleCompare}
+                onToggleFavorite={toggleFavorite}
+              />
+            )
+          })}
+        </div>
+      ) : (
+        <EmptyState
+          title="No properties match your filter criteria"
+          description="Try clearing your search query or selecting a different property category."
+          actionLabel="Reset All Filters"
+          onAction={resetFilters}
+        />
+      )}
+
+      {/* Side-by-Side Property Comparison Modal */}
+      <CompareModal
+        isOpen={isCompareOpen}
+        onClose={() => setIsCompareOpen(false)}
+        properties={compareItems}
+        onRemove={(id) => setCompareItems((prev) => prev.filter((p) => p.id !== id))}
+      />
+    </div>
+  )
+}
+
+export default function ExplorePage() {
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
+      <Header />
+
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+        <Suspense fallback={
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <PropertyCardSkeleton />
+            <PropertyCardSkeleton />
+            <PropertyCardSkeleton />
+          </div>
+        }>
+          <ExploreContent />
+        </Suspense>
+      </main>
+
+      <Footer />
+    </div>
+  )
+}
