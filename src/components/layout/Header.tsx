@@ -28,17 +28,26 @@ export function Header() {
   const router = useRouter()
 
   useEffect(() => {
-    const supabase = createClient()
-    supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user)
-    })
+    try {
+      const supabase = createClient()
+      supabase.auth
+        .getUser()
+        .then(({ data }) => {
+          setUser(data?.user ?? null)
+        })
+        .catch(() => {
+          setUser(null)
+        })
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-    })
+      const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+        setUser(session?.user ?? null)
+      })
 
-    return () => {
-      authListener.subscription.unsubscribe()
+      return () => {
+        authListener?.subscription?.unsubscribe()
+      }
+    } catch {
+      setUser(null)
     }
   }, [])
 

@@ -84,6 +84,10 @@ export default function RegisterPage() {
       if (error) {
         if (error.message.includes('already registered') || error.message.includes('already exists')) {
           setErrorMsg('An account with this email address already exists. Please sign in instead.')
+        } else if (error.message.includes('Invalid API key') || error.message.includes('invalid api key') || error.message.includes('apiKey')) {
+          setErrorMsg('Invalid Supabase API Key. Please open .env.local and replace "your-supabase-anon-key-here" with your actual anon public key from Supabase Dashboard -> Project Settings -> API.')
+        } else if (error.message.includes('Failed to fetch') || error.message.includes('fetch failed')) {
+          setErrorMsg('Unable to connect to Supabase authentication server. Please ensure your internet connection is active and update your Supabase Anon Key in .env.local.')
         } else {
           setErrorMsg(error.message)
         }
@@ -105,7 +109,13 @@ export default function RegisterPage() {
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'An error occurred during registration.'
-      setErrorMsg(msg)
+      if (msg.includes('Invalid API key') || msg.includes('invalid api key')) {
+        setErrorMsg('Invalid Supabase API Key. Please open .env.local and replace "your-supabase-anon-key-here" with your actual anon public key from Supabase Dashboard -> Project Settings -> API.')
+      } else if (msg.includes('Failed to fetch') || msg.includes('fetch failed')) {
+        setErrorMsg('Unable to connect to Supabase authentication server. Please ensure your internet connection is active and update your Supabase Anon Key in .env.local.')
+      } else {
+        setErrorMsg(msg)
+      }
     } finally {
       setLoading(false)
     }

@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { InquiryModal } from '@/components/ui/InquiryModal'
+import { createClient } from '@/lib/supabase/client'
 
 export default function PropertyDetailPage() {
   const params = useParams()
@@ -39,6 +40,10 @@ export default function PropertyDetailPage() {
   const [isInquiryOpen, setIsInquiryOpen] = useState(false)
   const [isFavorite, setIsFavorite] = useState(false)
   const [activeImageIdx, setActiveImageIdx] = useState(0)
+
+  const [currentUser, setCurrentUser] = useState<any | null>(null)
+  const [userRole, setUserRole] = useState<'customer' | 'owner' | 'admin' | null>(null)
+  const [isOwnerOfProperty, setIsOwnerOfProperty] = useState(false)
 
   // Demo dataset repository
   const propertiesData: Record<string, any> = {
@@ -124,10 +129,37 @@ export default function PropertyDetailPage() {
 
   const property = propertiesData[propertyId] || propertiesData['prop-1']
 
+  React.useEffect(() => {
+    async function checkUserRole() {
+      try {
+        const supabase = createClient()
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          setCurrentUser(user)
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', user.id)
+            .single()
+
+          const role = profile?.role || user.user_metadata?.role || 'customer'
+          setUserRole(role)
+
+          if (role === 'owner' || (property?.owner_id && property.owner_id === user.id)) {
+            setIsOwnerOfProperty(true)
+          }
+        }
+      } catch {
+        // Fallback gracefully
+      }
+    }
+    checkUserRole()
+  }, [propertyId])
+
   const getApplyButtonLabel = (type: string) => {
     if (type === 'rent') return 'Apply for Rent'
     if (type === 'lease') return 'Apply for Lease'
-    if (type === 'sale') return 'Start Purchase Application'
+    if (type === 'sale') return 'Schedule Site Visit / Contact Seller'
     return 'Submit Application'
   }
 
@@ -307,42 +339,107 @@ export default function PropertyDetailPage() {
           {/* Sidebar CTA & ML Estimate Widget */}
           <div className="lg:col-span-4 space-y-6">
             
-            {/* Primary Action Box */}
-            <Card className="border-[#10B981]/40 shadow-lg">
-              <CardHeader className="bg-gradient-to-r from-[#0F2D4A] to-[#1A4974] text-white rounded-t-xl">
-                <CardTitle className="text-white text-base">Take Action on this Property</CardTitle>
-                <CardDescription className="text-slate-300 text-xs">
-                  Listed by: {property.owner_name}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 pt-4">
-                {property.security_deposit > 0 && (
-                  <div className="text-xs space-y-2 bg-gray-50 p-3 rounded-xl">
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Security Deposit:</span>
-                      <span className="font-bold text-gray-800">₹ {property.security_deposit.toLocaleString('en-IN')}</span>
-                    </div>
+            {/* Primary Action Box Contextualized by Role & Ownership */}
+            {isOwnerOfProperty ? (
+              /* OWNER MANAGEMENT CONTROL PANEL */
+              <Card className="border-[#10B981]/50 shadow-lg bg-white">
+                <CardHeader className="bg-[#0F2D4A] text-white rounded-t-xl">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-white text-base">Owner Property Controls</CardTitle>
+                    <Badge variant="mint">Your Listing</Badge>
                   </div>
-                )}
+                  <CardDescription className="text-slate-300 text-xs">
+                    Logged in as verified listing owner.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 pt-4">
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-[#0F2D4A] flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#10B981] shrink-0" />
+                    <span>Stage 5: Approved & Published on PropNexa</span>
+                  </div>
 
-                {/* Primary Action Button (Dynamically Contextualized) */}
-                <Link href={`/property/${property.id}/apply`} className="block">
-                  <Button variant="secondary" size="lg" className="w-full font-bold shadow-sm">
-                    {getApplyButtonLabel(property.listing_type)}
+                  <Link href="/owner" className="block">
+                    <Button variant="primary" size="lg" className="w-full font-bold shadow-sm gap-1.5">
+                      <Building2 className="w-4 h-4" /> Go to Owner Dashboard
+                    </Button>
+                  </Link>
+
+                  <Link href="/owner/create-listing" className="block">
+                    <Button variant="outline" size="md" className="w-full font-bold gap-1.5">
+                      <FileText className="w-4 h-4 text-[#0F2D4A]" /> Edit Property Details
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            ) : userRole === 'admin' ? (
+              /* ADMIN MODERATION PANEL */
+              <Card className="border-purple-300 shadow-lg bg-white">
+                <CardHeader className="bg-purple-950 text-white rounded-t-xl">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-white text-base">Admin Moderation Console</CardTitle>
+                    <Badge className="bg-purple-500 text-white">Admin View</Badge>
+                  </div>
+                  <CardDescription className="text-purple-200 text-xs">
+                    Moderation control panel for listing verification.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 pt-4">
+                  <Link href="/admin" className="block">
+                    <Button variant="primary" size="lg" className="w-full font-bold shadow-sm bg-purple-700 hover:bg-purple-800">
+                      Review Moderation Queue
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            ) : (
+              /* CUSTOMER / TENANT ACTION PANEL */
+              <Card className="border-[#10B981]/40 shadow-lg">
+                <CardHeader className="bg-gradient-to-r from-[#0F2D4A] to-[#1A4974] text-white rounded-t-xl">
+                  <CardTitle className="text-white text-base">Take Action on this Property</CardTitle>
+                  <CardDescription className="text-slate-300 text-xs">
+                    Listed by: {property.owner_name}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4 pt-4">
+                  {property.security_deposit > 0 && (
+                    <div className="text-xs space-y-2 bg-gray-50 p-3 rounded-xl">
+                      <div className="flex justify-between">
+                        <span className="text-gray-500">Security Deposit:</span>
+                        <span className="font-bold text-gray-800">₹ {property.security_deposit.toLocaleString('en-IN')}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Render CTA based on Transaction Type */}
+                  {property.listing_type === 'sale' ? (
+                    <Button
+                      onClick={() => setIsInquiryOpen(true)}
+                      variant="secondary"
+                      size="lg"
+                      className="w-full font-bold shadow-sm"
+                    >
+                      Schedule Site Visit / Contact Seller
+                    </Button>
+                  ) : (
+                    <Link href={`/property/${property.id}/apply`} className="block">
+                      <Button variant="secondary" size="lg" className="w-full font-bold shadow-sm">
+                        {getApplyButtonLabel(property.listing_type)}
+                      </Button>
+                    </Link>
+                  )}
+
+                  <Button
+                    onClick={() => setIsInquiryOpen(true)}
+                    variant="outline"
+                    size="md"
+                    className="w-full font-bold gap-1.5"
+                  >
+                    <MessageSquare className="w-4 h-4 text-[#0F2D4A]" />
+                    Inquire / Contact Owner
                   </Button>
-                </Link>
-
-                <Button
-                  onClick={() => setIsInquiryOpen(true)}
-                  variant="outline"
-                  size="md"
-                  className="w-full font-bold gap-1.5"
-                >
-                  <MessageSquare className="w-4 h-4 text-[#0F2D4A]" />
-                  Inquire / Contact Owner
-                </Button>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Responsible ML Valuation Card */}
             <Card className="bg-[#0F2D4A] text-white border-slate-800">

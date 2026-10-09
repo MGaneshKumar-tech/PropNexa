@@ -26,9 +26,13 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/Input'
 import { FileUpload } from '@/components/ui/FileUpload'
 
+import { createClient } from '@/lib/supabase/client'
+
 export default function PropertyApplicationPage() {
   const params = useParams()
   const propertyId = (params?.id as string) || 'prop-1'
+
+  const [isOwnerRestricted, setIsOwnerRestricted] = useState(false)
 
   // Demo property context fallback
   const property = {
@@ -40,7 +44,34 @@ export default function PropertyApplicationPage() {
     address: 'Adyar, Chennai, Tamil Nadu',
     image_url: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
     owner_name: 'Dr. R. Sundaram (NRI Landlord)',
+    owner_id: 'owner-user-id',
   }
+
+  React.useEffect(() => {
+    async function checkOwnerAccess() {
+      try {
+        const supabase = createClient()
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', user.id)
+            .single()
+
+          const role = profile?.role || user.user_metadata?.role || 'customer'
+
+          // Restrict if user is logged in as owner of this property
+          if (role === 'owner' || (property.owner_id && property.owner_id === user.id)) {
+            setIsOwnerRestricted(true)
+          }
+        }
+      } catch {
+        // Fallback
+      }
+    }
+    checkOwnerAccess()
+  }, [propertyId])
 
   const [activeWorkflow, setActiveWorkflow] = useState<'rent' | 'lease' | 'sale'>('rent')
   const [submitted, setSubmitted] = useState(false)
@@ -132,7 +163,29 @@ export default function PropertyApplicationPage() {
           </div>
         </Card>
 
-        {!submitted ? (
+        {isOwnerRestricted ? (
+          <Card className="border-amber-200 bg-amber-50/40 p-8 text-center space-y-4 max-w-xl mx-auto shadow-md">
+            <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <h2 className="text-xl font-bold text-[#0F2D4A]">Owner Application Restricted</h2>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              You are logged in as the registered owner of this property. Property owners cannot submit tenant or buyer applications to their own listings.
+            </p>
+            <div className="pt-2 flex flex-col sm:flex-row justify-center gap-3">
+              <Link href="/owner">
+                <Button variant="primary" className="font-bold w-full sm:w-auto">
+                  Return to Owner Dashboard
+                </Button>
+              </Link>
+              <Link href={`/property/${property.id}`}>
+                <Button variant="outline" className="font-bold w-full sm:w-auto">
+                  View Property Details
+                </Button>
+              </Link>
+            </div>
+          </Card>
+        ) : !submitted ? (
           <div className="space-y-6">
             
             {/* Workflow Selector Tabs */}

@@ -49,6 +49,10 @@ function LoginForm() {
           setErrorMsg('Invalid email address or password. Please check your credentials and try again.')
         } else if (authError.message.includes('Email not confirmed')) {
           setErrorMsg('Your email address has not been verified. Please check your inbox for the confirmation link.')
+        } else if (authError.message.includes('Invalid API key') || authError.message.includes('invalid api key') || authError.message.includes('apiKey')) {
+          setErrorMsg('Invalid Supabase API Key. Please open .env.local and replace "your-supabase-anon-key-here" with your actual anon public key from Supabase Dashboard -> Project Settings -> API.')
+        } else if (authError.message.includes('Failed to fetch') || authError.message.includes('fetch failed')) {
+          setErrorMsg('Unable to connect to Supabase authentication server. Please ensure your internet connection is active and update your Supabase Anon Key in .env.local.')
         } else {
           setErrorMsg(authError.message)
         }
