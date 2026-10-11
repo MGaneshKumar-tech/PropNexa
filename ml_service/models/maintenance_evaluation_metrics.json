@@ -1,0 +1,161 @@
+{
+  "model_type": "TF-IDF + Multinomial Naive Bayes",
+  "dataset_name": "PropNexa Maintenance Benchmark",
+  "dataset_total_samples": 432,
+  "split_strategy": "80/20 train/test split with fixed seed 42",
+  "train_samples": 346,
+  "held_out_test_samples": 86,
+  "baseline_majority": {
+    "predicted_class": "electrical",
+    "accuracy": 0.186
+  },
+  "category_metrics": {
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "per_class": {
+      "electrical": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 16
+      },
+      "hvac": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 13
+      },
+      "other": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 15
+      },
+      "plumbing": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 22
+      },
+      "structural": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 20
+      }
+    },
+    "confusion_matrix": {
+      "electrical": {
+        "electrical": 16,
+        "hvac": 0,
+        "other": 0,
+        "plumbing": 0,
+        "structural": 0
+      },
+      "hvac": {
+        "electrical": 0,
+        "hvac": 13,
+        "other": 0,
+        "plumbing": 0,
+        "structural": 0
+      },
+      "other": {
+        "electrical": 0,
+        "hvac": 0,
+        "other": 15,
+        "plumbing": 0,
+        "structural": 0
+      },
+      "plumbing": {
+        "electrical": 0,
+        "hvac": 0,
+        "other": 0,
+        "plumbing": 22,
+        "structural": 0
+      },
+      "structural": {
+        "electrical": 0,
+        "hvac": 0,
+        "other": 0,
+        "plumbing": 0,
+        "structural": 20
+      }
+    }
+  },
+  "priority_metrics": {
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "per_class": {
+      "high": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 21
+      },
+      "low": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 31
+      },
+      "medium": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 23
+      },
+      "urgent": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 11
+      }
+    },
+    "confusion_matrix": {
+      "high": {
+        "high": 21,
+        "low": 0,
+        "medium": 0,
+        "urgent": 0
+      },
+      "low": {
+        "high": 0,
+        "low": 31,
+        "medium": 0,
+        "urgent": 0
+      },
+      "medium": {
+        "high": 0,
+        "low": 0,
+        "medium": 23,
+        "urgent": 0
+      },
+      "urgent": {
+        "high": 0,
+        "low": 0,
+        "medium": 0,
+        "urgent": 11
+      }
+    }
+  },
+  "classes": {
+    "categories": [
+      "electrical",
+      "hvac",
+      "other",
+      "plumbing",
+      "structural"
+    ],
+    "priorities": [
+      "high",
+      "low",
+      "medium",
+      "urgent"
+    ]
+  },
+  "known_limitations": [
+    "Evaluated on standard residential and commercial property maintenance terminology in English.",
+    "Colloquial phrases or non-English complaint logs trigger automated fallback to 'other' / manual review.",
+    "Urgent safety override rule active for physical hazard terminology (sparks, fire, shocks, gas leaks)."
+  ]
+}

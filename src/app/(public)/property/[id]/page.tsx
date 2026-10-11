@@ -32,6 +32,32 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { InquiryModal } from '@/components/ui/InquiryModal'
 import { createClient } from '@/lib/supabase/client'
+import type { User } from '@supabase/supabase-js'
+
+export interface PropertyDetailItem {
+  id: string
+  title: string
+  category: string
+  sub_category: string
+  listing_type: string
+  price: number
+  security_deposit?: number
+  area_sqft: number
+  bedrooms: number
+  bathrooms: number
+  city: string
+  state: string
+  pincode: string
+  address: string
+  description: string
+  verification_stage: string
+  owner_name: string
+  owner_id?: string
+  amenities: string[]
+  estimated_rent_min?: number
+  estimated_rent_max?: number
+  images: string[]
+}
 
 export default function PropertyDetailPage() {
   const params = useParams()
@@ -41,12 +67,12 @@ export default function PropertyDetailPage() {
   const [isFavorite, setIsFavorite] = useState(false)
   const [activeImageIdx, setActiveImageIdx] = useState(0)
 
-  const [currentUser, setCurrentUser] = useState<any | null>(null)
+  const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [userRole, setUserRole] = useState<'customer' | 'owner' | 'admin' | null>(null)
   const [isOwnerOfProperty, setIsOwnerOfProperty] = useState(false)
 
   // Demo dataset repository
-  const propertiesData: Record<string, any> = {
+  const propertiesData: Record<string, PropertyDetailItem> = {
     'prop-1': {
       id: 'prop-1',
       title: 'Modern 3BHK Apartment with Sea View',
@@ -127,10 +153,12 @@ export default function PropertyDetailPage() {
     }
   }
 
-  const property = propertiesData[propertyId] || propertiesData['prop-1']
+  const [property, setProperty] = useState<PropertyDetailItem>(
+    propertiesData[propertyId] || propertiesData['prop-1']
+  )
 
   React.useEffect(() => {
-    async function checkUserRole() {
+    async function loadPropertyAndUser() {
       try {
         const supabase = createClient()
         const { data: { user } } = await supabase.auth.getUser()
@@ -149,11 +177,50 @@ export default function PropertyDetailPage() {
             setIsOwnerOfProperty(true)
           }
         }
+
+        // Live Supabase lookup if propertyId is a real UUID
+        if (propertyId && propertyId.length === 36 && propertyId.includes('-')) {
+          const { data: liveProp } = await supabase
+            .from('properties')
+            .select('*, profiles:owner_id(full_name)')
+            .eq('id', propertyId)
+            .maybeSingle()
+
+          if (liveProp) {
+            setProperty({
+              id: liveProp.id,
+              title: liveProp.title,
+              category: liveProp.category,
+              sub_category: liveProp.sub_category,
+              listing_type: liveProp.listing_type,
+              price: Number(liveProp.price),
+              security_deposit: Number(liveProp.security_deposit || 0),
+              area_sqft: liveProp.area_sqft,
+              bedrooms: liveProp.bedrooms,
+              bathrooms: liveProp.bathrooms,
+              city: liveProp.city,
+              state: liveProp.state,
+              pincode: liveProp.pincode,
+              address: liveProp.address,
+              description: liveProp.description,
+              verification_stage: liveProp.verification_stage === 'approved' ? 'Approved & Listed' : 'Evidence Submitted',
+              owner_name: liveProp.profiles?.full_name || 'Verified Property Owner',
+              owner_id: liveProp.owner_id,
+              amenities: Array.isArray(liveProp.amenities) ? liveProp.amenities : ['Power Backup', 'Security Guard'],
+              estimated_rent_min: Number(liveProp.estimated_rent_min || Math.round(Number(liveProp.price) * 0.94)),
+              estimated_rent_max: Number(liveProp.estimated_rent_max || Math.round(Number(liveProp.price) * 1.06)),
+              images: [
+                'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
+                'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
+              ],
+            })
+          }
+        }
       } catch {
-        // Fallback gracefully
+        // Fallback gracefully to demo record
       }
     }
-    checkUserRole()
+    loadPropertyAndUser()
   }, [propertyId])
 
   const getApplyButtonLabel = (type: string) => {
@@ -401,11 +468,11 @@ export default function PropertyDetailPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4 pt-4">
-                  {property.security_deposit > 0 && (
+                  {(property.security_deposit ?? 0) > 0 && (
                     <div className="text-xs space-y-2 bg-gray-50 p-3 rounded-xl">
                       <div className="flex justify-between">
                         <span className="text-gray-500">Security Deposit:</span>
-                        <span className="font-bold text-gray-800">₹ {property.security_deposit.toLocaleString('en-IN')}</span>
+                        <span className="font-bold text-gray-800">₹ {(property.security_deposit ?? 0).toLocaleString('en-IN')}</span>
                       </div>
                     </div>
                   )}
@@ -451,7 +518,7 @@ export default function PropertyDetailPage() {
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="text-xl font-extrabold text-[#10B981]">
-                  ₹ {property.estimated_rent_min.toLocaleString('en-IN')} – ₹ {property.estimated_rent_max.toLocaleString('en-IN')}
+                  ₹ {(property.estimated_rent_min ?? Math.round(property.price * 0.94)).toLocaleString('en-IN')} – ₹ {(property.estimated_rent_max ?? Math.round(property.price * 1.06)).toLocaleString('en-IN')}
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed">
                   Calculated from historical local benchmarks, location density, and sqft analysis. Intended as a decision-support guidance signal for user evaluation.

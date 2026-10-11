@@ -18,9 +18,117 @@ import { Footer } from '@/components/layout/Footer'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
+import { createClient } from '@/lib/supabase/client'
+
+export interface CustomerApplicationItem {
+  id: string
+  propertyId: string
+  propertyTitle: string
+  workflowType: string
+  proposedPrice: string
+  status: string
+}
 
 export default function CustomerDashboardPage() {
   const [activeTab, setActiveTab] = useState<'applications' | 'favorites' | 'inquiries'>('applications')
+  const [userName, setUserName] = useState('Customer')
+  const [applications, setApplications] = useState<CustomerApplicationItem[]>([
+    {
+      id: 'app-1',
+      propertyId: 'prop-1',
+      propertyTitle: 'Modern 3BHK Apartment (Adyar, Chennai)',
+      workflowType: 'Rent Application',
+      proposedPrice: '₹ 45,000 / mo',
+      status: 'Under Owner Review',
+    },
+    {
+      id: 'app-2',
+      propertyId: 'prop-2',
+      propertyTitle: 'Prime Commercial Office (Indiranagar, Bangalore)',
+      workflowType: 'Commercial Lease',
+      proposedPrice: '₹ 120,000 / mo',
+      status: 'Documents Requested',
+    },
+  ])
+  const [favoriteCount, setFavoriteCount] = useState(3)
+  const [inquiryCount, setInquiryCount] = useState(2)
+
+  React.useEffect(() => {
+    async function fetchCustomerData() {
+      try {
+        const supabase = createClient()
+        const { data: { user } } = await supabase.auth.getUser()
+
+        if (user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('full_name')
+            .eq('id', user.id)
+            .single()
+
+          if (profile?.full_name) {
+            setUserName(profile.full_name)
+          } else if (user.user_metadata?.full_name) {
+            setUserName(user.user_metadata.full_name)
+          }
+
+          // Fetch real applications
+          const { data: myApps } = await supabase
+            .from('applications')
+            .select('id, property_id, application_type, proposed_price, status, properties(id, title, city, price)')
+            .eq('applicant_id', user.id)
+            .order('created_at', { ascending: false })
+
+          if (myApps && myApps.length > 0) {
+            interface AppRow {
+              id: string
+              property_id: string
+              application_type: string
+              proposed_price: number
+              status: string
+              properties?: { id?: string; title?: string; city?: string } | { id?: string; title?: string; city?: string }[] | null
+            }
+            const mapped: CustomerApplicationItem[] = (myApps as unknown as AppRow[]).map((a) => {
+              const prop = Array.isArray(a.properties) ? a.properties[0] : a.properties
+              const propTitle = prop?.title ? `${prop.title} (${prop.city})` : 'Property Listing'
+              return {
+                id: a.id,
+                propertyId: a.property_id,
+                propertyTitle: propTitle,
+                workflowType: a.application_type === 'sale_buyer' ? 'Purchase Readiness' : `${a.application_type.toUpperCase()} Application`,
+                proposedPrice: `₹ ${Number(a.proposed_price).toLocaleString('en-IN')} / mo`,
+                status: a.status === 'approved' ? 'Approved' : a.status === 'rejected' ? 'Rejected' : a.status === 'under_review' ? 'Under Review' : 'Submitted',
+              }
+            })
+            setApplications(mapped)
+          }
+
+          // Fetch favorites count
+          const { count: favs } = await supabase
+            .from('saved_properties')
+            .select('*', { count: 'exact', head: true })
+            .eq('user_id', user.id)
+
+          if (typeof favs === 'number') {
+            setFavoriteCount(favs)
+          }
+
+          // Fetch inquiries count
+          const { count: inqs } = await supabase
+            .from('inquiries')
+            .select('*', { count: 'exact', head: true })
+            .eq('sender_id', user.id)
+
+          if (typeof inqs === 'number') {
+            setInquiryCount(inqs)
+          }
+        }
+      } catch {
+        // Fallback cleanly
+      }
+    }
+    fetchCustomerData()
+  }, [])
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
@@ -34,7 +142,7 @@ export default function CustomerDashboardPage() {
             <Badge variant="mint" className="bg-[#10B981]/20 text-[#10B981] border-[#10B981]/30 mb-1">
               Customer & Renter Portal
             </Badge>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Welcome Back, Ananya</h1>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Welcome Back, {userName}</h1>
             <p className="text-xs sm:text-sm text-slate-300">
               Track active property applications, review landlord inquiry replies, and manage saved listings.
             </p>
@@ -54,7 +162,7 @@ export default function CustomerDashboardPage() {
               <CardContent className="p-5 flex items-center justify-between">
                 <div>
                   <span className="text-xs text-gray-400 font-semibold uppercase block">Applications</span>
-                  <span className="text-2xl font-extrabold text-[#0F2D4A]">2 Active</span>
+                  <span className="text-2xl font-extrabold text-[#0F2D4A]">{applications.length} Active</span>
                 </div>
                 <FileCheck className="w-8 h-8 text-[#10B981]" />
               </CardContent>
@@ -66,7 +174,7 @@ export default function CustomerDashboardPage() {
               <CardContent className="p-5 flex items-center justify-between">
                 <div>
                   <span className="text-xs text-gray-400 font-semibold uppercase block">Saved Favorites</span>
-                  <span className="text-2xl font-extrabold text-[#0F2D4A]">3 Properties</span>
+                  <span className="text-2xl font-extrabold text-[#0F2D4A]">{favoriteCount} Properties</span>
                 </div>
                 <Heart className="w-8 h-8 text-rose-500" />
               </CardContent>
@@ -78,7 +186,7 @@ export default function CustomerDashboardPage() {
               <CardContent className="p-5 flex items-center justify-between">
                 <div>
                   <span className="text-xs text-gray-400 font-semibold uppercase block">Inquiries</span>
-                  <span className="text-2xl font-extrabold text-[#0F2D4A]">2 Sent</span>
+                  <span className="text-2xl font-extrabold text-[#0F2D4A]">{inquiryCount} Sent</span>
                 </div>
                 <MessageSquare className="w-8 h-8 text-amber-500" />
               </CardContent>
@@ -125,41 +233,27 @@ export default function CustomerDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    <tr>
-                      <td className="px-5 py-4 font-bold text-[#0F2D4A]">
-                        Modern 3BHK Apartment (Adyar, Chennai)
-                      </td>
-                      <td className="px-5 py-4">
-                        <Badge variant="mint">Rent Application</Badge>
-                      </td>
-                      <td className="px-5 py-4 font-semibold">₹ 45,000 / mo</td>
-                      <td className="px-5 py-4">
-                        <Badge variant="emerald">Under Owner Review</Badge>
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <Link href="/property/prop-1">
-                          <Button variant="outline" size="sm">View Listing</Button>
-                        </Link>
-                      </td>
-                    </tr>
-
-                    <tr>
-                      <td className="px-5 py-4 font-bold text-[#0F2D4A]">
-                        Prime Commercial Office (Indiranagar, Bangalore)
-                      </td>
-                      <td className="px-5 py-4">
-                        <Badge variant="neutral">Commercial Lease</Badge>
-                      </td>
-                      <td className="px-5 py-4 font-semibold">₹ 120,000 / mo</td>
-                      <td className="px-5 py-4">
-                        <Badge variant="warning">Documents Requested</Badge>
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <Link href="/property/prop-2">
-                          <Button variant="outline" size="sm">View Listing</Button>
-                        </Link>
-                      </td>
-                    </tr>
+                    {applications.map((app) => (
+                      <tr key={app.id}>
+                        <td className="px-5 py-4 font-bold text-[#0F2D4A]">
+                          {app.propertyTitle}
+                        </td>
+                        <td className="px-5 py-4">
+                          <Badge variant="mint">{app.workflowType}</Badge>
+                        </td>
+                        <td className="px-5 py-4 font-semibold">{app.proposedPrice}</td>
+                        <td className="px-5 py-4">
+                          <Badge variant={app.status === 'Approved' ? 'emerald' : app.status === 'Rejected' ? 'neutral' : 'warning'}>
+                            {app.status}
+                          </Badge>
+                        </td>
+                        <td className="px-5 py-4 text-right">
+                          <Link href={`/property/${app.propertyId}`}>
+                            <Button variant="outline" size="sm">View Listing</Button>
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

@@ -1,0 +1,99 @@
+{
+  "model_type": "RidgeRegression_L2",
+  "dataset_name": "PropNexa Property Market Benchmark",
+  "dataset_total_samples": 1200,
+  "split_strategy": "80/20 train/test split with fixed seed 42",
+  "train_samples": 960,
+  "held_out_test_samples": 240,
+  "baseline_dummy": {
+    "strategy": "median",
+    "mae": 8376617.5,
+    "rmse": 19080795.74,
+    "r2": -0.2348,
+    "mape_percent": 128.54
+  },
+  "overall_test_metrics": {
+    "mae": 2530136.93,
+    "rmse": 8717871.49,
+    "r2": 0.7422,
+    "mape_percent": 17.26
+  },
+  "sliced_by_category": {
+    "residential": {
+      "mae": 681459.39,
+      "rmse": 1884528.71,
+      "r2": 0.963,
+      "mape_percent": 10.78,
+      "sample_count": 167
+    },
+    "commercial": {
+      "mae": 2733572.95,
+      "rmse": 10043222.72,
+      "r2": 0.7999,
+      "mape_percent": 33.22,
+      "sample_count": 40
+    },
+    "plots_land": {
+      "mae": 11638976.58,
+      "rmse": 20310143.15,
+      "r2": 0.4324,
+      "mape_percent": 30.71,
+      "sample_count": 33
+    }
+  },
+  "sliced_by_city": {
+    "chennai": {
+      "mae": 1709874.16,
+      "rmse": 6284430.59,
+      "r2": 0.5472,
+      "mape_percent": 16.2,
+      "sample_count": 53
+    },
+    "bangalore": {
+      "mae": 2832905.93,
+      "rmse": 9062519.17,
+      "r2": 0.4606,
+      "mape_percent": 15.48,
+      "sample_count": 49
+    },
+    "mumbai": {
+      "mae": 6725599.44,
+      "rmse": 15692427.61,
+      "r2": 0.753,
+      "mape_percent": 29.04,
+      "sample_count": 47
+    },
+    "hyderabad": {
+      "mae": 645080.38,
+      "rmse": 1757212.17,
+      "r2": 0.9066,
+      "mape_percent": 13.3,
+      "sample_count": 42
+    },
+    "coimbatore": {
+      "mae": 706134.56,
+      "rmse": 2925064.89,
+      "r2": 0.6593,
+      "mape_percent": 12.29,
+      "sample_count": 49
+    }
+  },
+  "features": {
+    "numerical": [
+      "area_sqft",
+      "bedrooms",
+      "bathrooms",
+      "amenities_count"
+    ],
+    "categorical": [
+      "city",
+      "category",
+      "transaction_type"
+    ]
+  },
+  "known_limitations": [
+    "Trained on urban and suburban benchmark listings in 5 Indian cities (Chennai, Bangalore, Mumbai, Hyderabad, Coimbatore).",
+    "Does not generalize to unmapped rural parcels, agricultural land, or hyper-luxury villas outside distribution.",
+    "All predictions must be presented as decision-support estimation ranges with manual appraisal fallback."
+  ]
+}

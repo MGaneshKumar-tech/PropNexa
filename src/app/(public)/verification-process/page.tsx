@@ -72,7 +72,7 @@ export default function VerificationProcessPage() {
               </div>
             </CardHeader>
             <CardContent className="text-xs text-gray-600 leading-relaxed">
-              The system extracts document text to cross-check land survey numbers, owner names, and address details. Duplicate image hashing ensures the same property isn't listed under multiple fraudulent profiles.
+              The system extracts document text to cross-check land survey numbers, owner names, and address details. Duplicate image hashing ensures the same property isn&apos;t listed under multiple fraudulent profiles.
             </CardContent>
           </Card>
 

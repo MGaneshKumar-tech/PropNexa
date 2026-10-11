@@ -42,5 +42,28 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
+  // Role-based route authorization
+  if (user && isProtectedRoute) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .single()
+
+    const userRole = profile?.role || user.user_metadata?.role || 'customer'
+
+    // Prevent non-admins from accessing /admin
+    if (url.pathname.startsWith('/admin') && userRole !== 'admin') {
+      url.pathname = userRole === 'owner' ? '/owner' : '/customer'
+      return NextResponse.redirect(url)
+    }
+
+    // Direct owners away from customer-only view if appropriate, or prevent unauthorized crossover
+    if (url.pathname.startsWith('/owner') && userRole === 'customer') {
+      url.pathname = '/customer'
+      return NextResponse.redirect(url)
+    }
+  }
+
   return supabaseResponse
 }

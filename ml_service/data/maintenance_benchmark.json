@@ -1,0 +1,2594 @@
+[
+  {
+    "id": "MAINT-BENCH-0001",
+    "description": "Urgent: water pipe bursting under kitchen sink causing heavy leakage please send technician soon.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0002",
+    "description": "Urgent: water pipe bursting under kitchen sink causing heavy leakage needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0003",
+    "description": "Urgent: water pipe bursting under kitchen sink causing heavy leakage since yesterday.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0004",
+    "description": "Requesting repair: water pipe bursting under kitchen sink causing heavy leakage please send technician soon.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0005",
+    "description": "Requesting repair: water pipe bursting under kitchen sink causing heavy leakage needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0006",
+    "description": "Requesting repair: water pipe bursting under kitchen sink causing heavy leakage since yesterday.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0007",
+    "description": "Tenant complaint: water pipe bursting under kitchen sink causing heavy leakage please send technician soon.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0008",
+    "description": "Tenant complaint: water pipe bursting under kitchen sink causing heavy leakage needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0009",
+    "description": "Tenant complaint: water pipe bursting under kitchen sink causing heavy leakage since yesterday.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0010",
+    "description": "Maintenance request: water pipe bursting under kitchen sink causing heavy leakage please send technician soon.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0011",
+    "description": "Maintenance request: water pipe bursting under kitchen sink causing heavy leakage needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0012",
+    "description": "Maintenance request: water pipe bursting under kitchen sink causing heavy leakage since yesterday.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0013",
+    "description": "Urgent: bathroom tap is leaking continuously even after turning it tight please send technician soon.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0014",
+    "description": "Urgent: bathroom tap is leaking continuously even after turning it tight needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0015",
+    "description": "Urgent: bathroom tap is leaking continuously even after turning it tight since yesterday.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0016",
+    "description": "Requesting repair: bathroom tap is leaking continuously even after turning it tight please send technician soon.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0017",
+    "description": "Requesting repair: bathroom tap is leaking continuously even after turning it tight needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0018",
+    "description": "Requesting repair: bathroom tap is leaking continuously even after turning it tight since yesterday.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0019",
+    "description": "Tenant complaint: bathroom tap is leaking continuously even after turning it tight please send technician soon.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0020",
+    "description": "Tenant complaint: bathroom tap is leaking continuously even after turning it tight needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0021",
+    "description": "Tenant complaint: bathroom tap is leaking continuously even after turning it tight since yesterday.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0022",
+    "description": "Maintenance request: bathroom tap is leaking continuously even after turning it tight please send technician soon.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0023",
+    "description": "Maintenance request: bathroom tap is leaking continuously even after turning it tight needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0024",
+    "description": "Maintenance request: bathroom tap is leaking continuously even after turning it tight since yesterday.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0025",
+    "description": "Urgent: main water supply valve is stuck and low water pressure in all taps please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0026",
+    "description": "Urgent: main water supply valve is stuck and low water pressure in all taps needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0027",
+    "description": "Urgent: main water supply valve is stuck and low water pressure in all taps since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0028",
+    "description": "Requesting repair: main water supply valve is stuck and low water pressure in all taps please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0029",
+    "description": "Requesting repair: main water supply valve is stuck and low water pressure in all taps needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0030",
+    "description": "Requesting repair: main water supply valve is stuck and low water pressure in all taps since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0031",
+    "description": "Tenant complaint: main water supply valve is stuck and low water pressure in all taps please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0032",
+    "description": "Tenant complaint: main water supply valve is stuck and low water pressure in all taps needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0033",
+    "description": "Tenant complaint: main water supply valve is stuck and low water pressure in all taps since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0034",
+    "description": "Maintenance request: main water supply valve is stuck and low water pressure in all taps please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0035",
+    "description": "Maintenance request: main water supply valve is stuck and low water pressure in all taps needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0036",
+    "description": "Maintenance request: main water supply valve is stuck and low water pressure in all taps since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0037",
+    "description": "Urgent: toilet flush tank is overflowing onto the floor please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0038",
+    "description": "Urgent: toilet flush tank is overflowing onto the floor needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0039",
+    "description": "Urgent: toilet flush tank is overflowing onto the floor since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0040",
+    "description": "Requesting repair: toilet flush tank is overflowing onto the floor please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0041",
+    "description": "Requesting repair: toilet flush tank is overflowing onto the floor needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0042",
+    "description": "Requesting repair: toilet flush tank is overflowing onto the floor since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0043",
+    "description": "Tenant complaint: toilet flush tank is overflowing onto the floor please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0044",
+    "description": "Tenant complaint: toilet flush tank is overflowing onto the floor needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0045",
+    "description": "Tenant complaint: toilet flush tank is overflowing onto the floor since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0046",
+    "description": "Maintenance request: toilet flush tank is overflowing onto the floor please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0047",
+    "description": "Maintenance request: toilet flush tank is overflowing onto the floor needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0048",
+    "description": "Maintenance request: toilet flush tank is overflowing onto the floor since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0049",
+    "description": "Urgent: severe drain clogging in utility area causing dirty water backup please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0050",
+    "description": "Urgent: severe drain clogging in utility area causing dirty water backup needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0051",
+    "description": "Urgent: severe drain clogging in utility area causing dirty water backup since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0052",
+    "description": "Requesting repair: severe drain clogging in utility area causing dirty water backup please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0053",
+    "description": "Requesting repair: severe drain clogging in utility area causing dirty water backup needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0054",
+    "description": "Requesting repair: severe drain clogging in utility area causing dirty water backup since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0055",
+    "description": "Tenant complaint: severe drain clogging in utility area causing dirty water backup please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0056",
+    "description": "Tenant complaint: severe drain clogging in utility area causing dirty water backup needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0057",
+    "description": "Tenant complaint: severe drain clogging in utility area causing dirty water backup since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0058",
+    "description": "Maintenance request: severe drain clogging in utility area causing dirty water backup please send technician soon.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0059",
+    "description": "Maintenance request: severe drain clogging in utility area causing dirty water backup needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0060",
+    "description": "Maintenance request: severe drain clogging in utility area causing dirty water backup since yesterday.",
+    "category": "plumbing",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0061",
+    "description": "Urgent: shower head broken and spraying water on electrical switchboard please send technician soon.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0062",
+    "description": "Urgent: shower head broken and spraying water on electrical switchboard needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0063",
+    "description": "Urgent: shower head broken and spraying water on electrical switchboard since yesterday.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0064",
+    "description": "Requesting repair: shower head broken and spraying water on electrical switchboard please send technician soon.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0065",
+    "description": "Requesting repair: shower head broken and spraying water on electrical switchboard needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0066",
+    "description": "Requesting repair: shower head broken and spraying water on electrical switchboard since yesterday.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0067",
+    "description": "Tenant complaint: shower head broken and spraying water on electrical switchboard please send technician soon.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0068",
+    "description": "Tenant complaint: shower head broken and spraying water on electrical switchboard needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0069",
+    "description": "Tenant complaint: shower head broken and spraying water on electrical switchboard since yesterday.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0070",
+    "description": "Maintenance request: shower head broken and spraying water on electrical switchboard please send technician soon.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0071",
+    "description": "Maintenance request: shower head broken and spraying water on electrical switchboard needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0072",
+    "description": "Maintenance request: shower head broken and spraying water on electrical switchboard since yesterday.",
+    "category": "plumbing",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0073",
+    "description": "Urgent: washbasin pipe is dripping slowly into bucket below please send technician soon.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0074",
+    "description": "Urgent: washbasin pipe is dripping slowly into bucket below needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0075",
+    "description": "Urgent: washbasin pipe is dripping slowly into bucket below since yesterday.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0076",
+    "description": "Requesting repair: washbasin pipe is dripping slowly into bucket below please send technician soon.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0077",
+    "description": "Requesting repair: washbasin pipe is dripping slowly into bucket below needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0078",
+    "description": "Requesting repair: washbasin pipe is dripping slowly into bucket below since yesterday.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0079",
+    "description": "Tenant complaint: washbasin pipe is dripping slowly into bucket below please send technician soon.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0080",
+    "description": "Tenant complaint: washbasin pipe is dripping slowly into bucket below needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0081",
+    "description": "Tenant complaint: washbasin pipe is dripping slowly into bucket below since yesterday.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0082",
+    "description": "Maintenance request: washbasin pipe is dripping slowly into bucket below please send technician soon.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0083",
+    "description": "Maintenance request: washbasin pipe is dripping slowly into bucket below needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0084",
+    "description": "Maintenance request: washbasin pipe is dripping slowly into bucket below since yesterday.",
+    "category": "plumbing",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0085",
+    "description": "Urgent: hot water geyser connection pipe dripping slightly please send technician soon.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0086",
+    "description": "Urgent: hot water geyser connection pipe dripping slightly needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0087",
+    "description": "Urgent: hot water geyser connection pipe dripping slightly since yesterday.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0088",
+    "description": "Requesting repair: hot water geyser connection pipe dripping slightly please send technician soon.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0089",
+    "description": "Requesting repair: hot water geyser connection pipe dripping slightly needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0090",
+    "description": "Requesting repair: hot water geyser connection pipe dripping slightly since yesterday.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0091",
+    "description": "Tenant complaint: hot water geyser connection pipe dripping slightly please send technician soon.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0092",
+    "description": "Tenant complaint: hot water geyser connection pipe dripping slightly needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0093",
+    "description": "Tenant complaint: hot water geyser connection pipe dripping slightly since yesterday.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0094",
+    "description": "Maintenance request: hot water geyser connection pipe dripping slightly please send technician soon.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0095",
+    "description": "Maintenance request: hot water geyser connection pipe dripping slightly needs immediate inspection.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0096",
+    "description": "Maintenance request: hot water geyser connection pipe dripping slightly since yesterday.",
+    "category": "plumbing",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0097",
+    "description": "Urgent: sparks coming from bedroom electrical outlet when plugging in laptop please send technician soon.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0098",
+    "description": "Urgent: sparks coming from bedroom electrical outlet when plugging in laptop needs immediate inspection.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0099",
+    "description": "Urgent: sparks coming from bedroom electrical outlet when plugging in laptop since yesterday.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0100",
+    "description": "Requesting repair: sparks coming from bedroom electrical outlet when plugging in laptop please send technician soon.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0101",
+    "description": "Requesting repair: sparks coming from bedroom electrical outlet when plugging in laptop needs immediate inspection.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0102",
+    "description": "Requesting repair: sparks coming from bedroom electrical outlet when plugging in laptop since yesterday.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0103",
+    "description": "Tenant complaint: sparks coming from bedroom electrical outlet when plugging in laptop please send technician soon.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0104",
+    "description": "Tenant complaint: sparks coming from bedroom electrical outlet when plugging in laptop needs immediate inspection.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0105",
+    "description": "Tenant complaint: sparks coming from bedroom electrical outlet when plugging in laptop since yesterday.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0106",
+    "description": "Maintenance request: sparks coming from bedroom electrical outlet when plugging in laptop please send technician soon.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0107",
+    "description": "Maintenance request: sparks coming from bedroom electrical outlet when plugging in laptop needs immediate inspection.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0108",
+    "description": "Maintenance request: sparks coming from bedroom electrical outlet when plugging in laptop since yesterday.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0109",
+    "description": "Urgent: entire flat lost power while other flats in building have electricity please send technician soon.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0110",
+    "description": "Urgent: entire flat lost power while other flats in building have electricity needs immediate inspection.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0111",
+    "description": "Urgent: entire flat lost power while other flats in building have electricity since yesterday.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0112",
+    "description": "Requesting repair: entire flat lost power while other flats in building have electricity please send technician soon.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0113",
+    "description": "Requesting repair: entire flat lost power while other flats in building have electricity needs immediate inspection.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0114",
+    "description": "Requesting repair: entire flat lost power while other flats in building have electricity since yesterday.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0115",
+    "description": "Tenant complaint: entire flat lost power while other flats in building have electricity please send technician soon.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0116",
+    "description": "Tenant complaint: entire flat lost power while other flats in building have electricity needs immediate inspection.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0117",
+    "description": "Tenant complaint: entire flat lost power while other flats in building have electricity since yesterday.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0118",
+    "description": "Maintenance request: entire flat lost power while other flats in building have electricity please send technician soon.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0119",
+    "description": "Maintenance request: entire flat lost power while other flats in building have electricity needs immediate inspection.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0120",
+    "description": "Maintenance request: entire flat lost power while other flats in building have electricity since yesterday.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0121",
+    "description": "Urgent: living room ceiling fan making loud screeching noise and burning smell please send technician soon.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0122",
+    "description": "Urgent: living room ceiling fan making loud screeching noise and burning smell needs immediate inspection.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0123",
+    "description": "Urgent: living room ceiling fan making loud screeching noise and burning smell since yesterday.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0124",
+    "description": "Requesting repair: living room ceiling fan making loud screeching noise and burning smell please send technician soon.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0125",
+    "description": "Requesting repair: living room ceiling fan making loud screeching noise and burning smell needs immediate inspection.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0126",
+    "description": "Requesting repair: living room ceiling fan making loud screeching noise and burning smell since yesterday.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0127",
+    "description": "Tenant complaint: living room ceiling fan making loud screeching noise and burning smell please send technician soon.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0128",
+    "description": "Tenant complaint: living room ceiling fan making loud screeching noise and burning smell needs immediate inspection.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0129",
+    "description": "Tenant complaint: living room ceiling fan making loud screeching noise and burning smell since yesterday.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0130",
+    "description": "Maintenance request: living room ceiling fan making loud screeching noise and burning smell please send technician soon.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0131",
+    "description": "Maintenance request: living room ceiling fan making loud screeching noise and burning smell needs immediate inspection.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0132",
+    "description": "Maintenance request: living room ceiling fan making loud screeching noise and burning smell since yesterday.",
+    "category": "electrical",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0133",
+    "description": "Urgent: mcb circuit breaker trips repeatedly when microwave is turned on please send technician soon.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0134",
+    "description": "Urgent: mcb circuit breaker trips repeatedly when microwave is turned on needs immediate inspection.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0135",
+    "description": "Urgent: mcb circuit breaker trips repeatedly when microwave is turned on since yesterday.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0136",
+    "description": "Requesting repair: mcb circuit breaker trips repeatedly when microwave is turned on please send technician soon.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0137",
+    "description": "Requesting repair: mcb circuit breaker trips repeatedly when microwave is turned on needs immediate inspection.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0138",
+    "description": "Requesting repair: mcb circuit breaker trips repeatedly when microwave is turned on since yesterday.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0139",
+    "description": "Tenant complaint: mcb circuit breaker trips repeatedly when microwave is turned on please send technician soon.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0140",
+    "description": "Tenant complaint: mcb circuit breaker trips repeatedly when microwave is turned on needs immediate inspection.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0141",
+    "description": "Tenant complaint: mcb circuit breaker trips repeatedly when microwave is turned on since yesterday.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0142",
+    "description": "Maintenance request: mcb circuit breaker trips repeatedly when microwave is turned on please send technician soon.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0143",
+    "description": "Maintenance request: mcb circuit breaker trips repeatedly when microwave is turned on needs immediate inspection.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0144",
+    "description": "Maintenance request: mcb circuit breaker trips repeatedly when microwave is turned on since yesterday.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0145",
+    "description": "Urgent: corridor light bulb flickers and needs replacement please send technician soon.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0146",
+    "description": "Urgent: corridor light bulb flickers and needs replacement needs immediate inspection.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0147",
+    "description": "Urgent: corridor light bulb flickers and needs replacement since yesterday.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0148",
+    "description": "Requesting repair: corridor light bulb flickers and needs replacement please send technician soon.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0149",
+    "description": "Requesting repair: corridor light bulb flickers and needs replacement needs immediate inspection.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0150",
+    "description": "Requesting repair: corridor light bulb flickers and needs replacement since yesterday.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0151",
+    "description": "Tenant complaint: corridor light bulb flickers and needs replacement please send technician soon.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0152",
+    "description": "Tenant complaint: corridor light bulb flickers and needs replacement needs immediate inspection.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0153",
+    "description": "Tenant complaint: corridor light bulb flickers and needs replacement since yesterday.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0154",
+    "description": "Maintenance request: corridor light bulb flickers and needs replacement please send technician soon.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0155",
+    "description": "Maintenance request: corridor light bulb flickers and needs replacement needs immediate inspection.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0156",
+    "description": "Maintenance request: corridor light bulb flickers and needs replacement since yesterday.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0157",
+    "description": "Urgent: door bell is not ringing when pressed please send technician soon.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0158",
+    "description": "Urgent: door bell is not ringing when pressed needs immediate inspection.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0159",
+    "description": "Urgent: door bell is not ringing when pressed since yesterday.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0160",
+    "description": "Requesting repair: door bell is not ringing when pressed please send technician soon.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0161",
+    "description": "Requesting repair: door bell is not ringing when pressed needs immediate inspection.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0162",
+    "description": "Requesting repair: door bell is not ringing when pressed since yesterday.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0163",
+    "description": "Tenant complaint: door bell is not ringing when pressed please send technician soon.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0164",
+    "description": "Tenant complaint: door bell is not ringing when pressed needs immediate inspection.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0165",
+    "description": "Tenant complaint: door bell is not ringing when pressed since yesterday.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0166",
+    "description": "Maintenance request: door bell is not ringing when pressed please send technician soon.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0167",
+    "description": "Maintenance request: door bell is not ringing when pressed needs immediate inspection.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0168",
+    "description": "Maintenance request: door bell is not ringing when pressed since yesterday.",
+    "category": "electrical",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0169",
+    "description": "Urgent: exhaust fan in bathroom stopped working completely please send technician soon.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0170",
+    "description": "Urgent: exhaust fan in bathroom stopped working completely needs immediate inspection.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0171",
+    "description": "Urgent: exhaust fan in bathroom stopped working completely since yesterday.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0172",
+    "description": "Requesting repair: exhaust fan in bathroom stopped working completely please send technician soon.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0173",
+    "description": "Requesting repair: exhaust fan in bathroom stopped working completely needs immediate inspection.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0174",
+    "description": "Requesting repair: exhaust fan in bathroom stopped working completely since yesterday.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0175",
+    "description": "Tenant complaint: exhaust fan in bathroom stopped working completely please send technician soon.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0176",
+    "description": "Tenant complaint: exhaust fan in bathroom stopped working completely needs immediate inspection.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0177",
+    "description": "Tenant complaint: exhaust fan in bathroom stopped working completely since yesterday.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0178",
+    "description": "Maintenance request: exhaust fan in bathroom stopped working completely please send technician soon.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0179",
+    "description": "Maintenance request: exhaust fan in bathroom stopped working completely needs immediate inspection.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0180",
+    "description": "Maintenance request: exhaust fan in bathroom stopped working completely since yesterday.",
+    "category": "electrical",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0181",
+    "description": "Urgent: electric shock felt on touching refrigerator body please send technician soon.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0182",
+    "description": "Urgent: electric shock felt on touching refrigerator body needs immediate inspection.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0183",
+    "description": "Urgent: electric shock felt on touching refrigerator body since yesterday.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0184",
+    "description": "Requesting repair: electric shock felt on touching refrigerator body please send technician soon.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0185",
+    "description": "Requesting repair: electric shock felt on touching refrigerator body needs immediate inspection.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0186",
+    "description": "Requesting repair: electric shock felt on touching refrigerator body since yesterday.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0187",
+    "description": "Tenant complaint: electric shock felt on touching refrigerator body please send technician soon.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0188",
+    "description": "Tenant complaint: electric shock felt on touching refrigerator body needs immediate inspection.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0189",
+    "description": "Tenant complaint: electric shock felt on touching refrigerator body since yesterday.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0190",
+    "description": "Maintenance request: electric shock felt on touching refrigerator body please send technician soon.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0191",
+    "description": "Maintenance request: electric shock felt on touching refrigerator body needs immediate inspection.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0192",
+    "description": "Maintenance request: electric shock felt on touching refrigerator body since yesterday.",
+    "category": "electrical",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0193",
+    "description": "Urgent: master bedroom ac is not cooling, blowing only warm ambient air please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0194",
+    "description": "Urgent: master bedroom ac is not cooling, blowing only warm ambient air needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0195",
+    "description": "Urgent: master bedroom ac is not cooling, blowing only warm ambient air since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0196",
+    "description": "Requesting repair: master bedroom ac is not cooling, blowing only warm ambient air please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0197",
+    "description": "Requesting repair: master bedroom ac is not cooling, blowing only warm ambient air needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0198",
+    "description": "Requesting repair: master bedroom ac is not cooling, blowing only warm ambient air since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0199",
+    "description": "Tenant complaint: master bedroom ac is not cooling, blowing only warm ambient air please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0200",
+    "description": "Tenant complaint: master bedroom ac is not cooling, blowing only warm ambient air needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0201",
+    "description": "Tenant complaint: master bedroom ac is not cooling, blowing only warm ambient air since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0202",
+    "description": "Maintenance request: master bedroom ac is not cooling, blowing only warm ambient air please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0203",
+    "description": "Maintenance request: master bedroom ac is not cooling, blowing only warm ambient air needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0204",
+    "description": "Maintenance request: master bedroom ac is not cooling, blowing only warm ambient air since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0205",
+    "description": "Urgent: air conditioner indoor unit leaking water onto wooden flooring please send technician soon.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0206",
+    "description": "Urgent: air conditioner indoor unit leaking water onto wooden flooring needs immediate inspection.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0207",
+    "description": "Urgent: air conditioner indoor unit leaking water onto wooden flooring since yesterday.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0208",
+    "description": "Requesting repair: air conditioner indoor unit leaking water onto wooden flooring please send technician soon.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0209",
+    "description": "Requesting repair: air conditioner indoor unit leaking water onto wooden flooring needs immediate inspection.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0210",
+    "description": "Requesting repair: air conditioner indoor unit leaking water onto wooden flooring since yesterday.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0211",
+    "description": "Tenant complaint: air conditioner indoor unit leaking water onto wooden flooring please send technician soon.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0212",
+    "description": "Tenant complaint: air conditioner indoor unit leaking water onto wooden flooring needs immediate inspection.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0213",
+    "description": "Tenant complaint: air conditioner indoor unit leaking water onto wooden flooring since yesterday.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0214",
+    "description": "Maintenance request: air conditioner indoor unit leaking water onto wooden flooring please send technician soon.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0215",
+    "description": "Maintenance request: air conditioner indoor unit leaking water onto wooden flooring needs immediate inspection.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0216",
+    "description": "Maintenance request: air conditioner indoor unit leaking water onto wooden flooring since yesterday.",
+    "category": "hvac",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0217",
+    "description": "Urgent: central ac remote thermostat displaying error code e4 please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0218",
+    "description": "Urgent: central ac remote thermostat displaying error code e4 needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0219",
+    "description": "Urgent: central ac remote thermostat displaying error code e4 since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0220",
+    "description": "Requesting repair: central ac remote thermostat displaying error code e4 please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0221",
+    "description": "Requesting repair: central ac remote thermostat displaying error code e4 needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0222",
+    "description": "Requesting repair: central ac remote thermostat displaying error code e4 since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0223",
+    "description": "Tenant complaint: central ac remote thermostat displaying error code e4 please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0224",
+    "description": "Tenant complaint: central ac remote thermostat displaying error code e4 needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0225",
+    "description": "Tenant complaint: central ac remote thermostat displaying error code e4 since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0226",
+    "description": "Maintenance request: central ac remote thermostat displaying error code e4 please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0227",
+    "description": "Maintenance request: central ac remote thermostat displaying error code e4 needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0228",
+    "description": "Maintenance request: central ac remote thermostat displaying error code e4 since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0229",
+    "description": "Urgent: ac outdoor compressor unit vibrating excessively and rattling loud please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0230",
+    "description": "Urgent: ac outdoor compressor unit vibrating excessively and rattling loud needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0231",
+    "description": "Urgent: ac outdoor compressor unit vibrating excessively and rattling loud since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0232",
+    "description": "Requesting repair: ac outdoor compressor unit vibrating excessively and rattling loud please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0233",
+    "description": "Requesting repair: ac outdoor compressor unit vibrating excessively and rattling loud needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0234",
+    "description": "Requesting repair: ac outdoor compressor unit vibrating excessively and rattling loud since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0235",
+    "description": "Tenant complaint: ac outdoor compressor unit vibrating excessively and rattling loud please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0236",
+    "description": "Tenant complaint: ac outdoor compressor unit vibrating excessively and rattling loud needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0237",
+    "description": "Tenant complaint: ac outdoor compressor unit vibrating excessively and rattling loud since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0238",
+    "description": "Maintenance request: ac outdoor compressor unit vibrating excessively and rattling loud please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0239",
+    "description": "Maintenance request: ac outdoor compressor unit vibrating excessively and rattling loud needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0240",
+    "description": "Maintenance request: ac outdoor compressor unit vibrating excessively and rattling loud since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0241",
+    "description": "Urgent: heater/geyser in guest bathroom not heating water at all please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0242",
+    "description": "Urgent: heater/geyser in guest bathroom not heating water at all needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0243",
+    "description": "Urgent: heater/geyser in guest bathroom not heating water at all since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0244",
+    "description": "Requesting repair: heater/geyser in guest bathroom not heating water at all please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0245",
+    "description": "Requesting repair: heater/geyser in guest bathroom not heating water at all needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0246",
+    "description": "Requesting repair: heater/geyser in guest bathroom not heating water at all since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0247",
+    "description": "Tenant complaint: heater/geyser in guest bathroom not heating water at all please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0248",
+    "description": "Tenant complaint: heater/geyser in guest bathroom not heating water at all needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0249",
+    "description": "Tenant complaint: heater/geyser in guest bathroom not heating water at all since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0250",
+    "description": "Maintenance request: heater/geyser in guest bathroom not heating water at all please send technician soon.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0251",
+    "description": "Maintenance request: heater/geyser in guest bathroom not heating water at all needs immediate inspection.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0252",
+    "description": "Maintenance request: heater/geyser in guest bathroom not heating water at all since yesterday.",
+    "category": "hvac",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0253",
+    "description": "Urgent: ac filter clogged and throwing musty bad smell into room please send technician soon.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0254",
+    "description": "Urgent: ac filter clogged and throwing musty bad smell into room needs immediate inspection.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0255",
+    "description": "Urgent: ac filter clogged and throwing musty bad smell into room since yesterday.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0256",
+    "description": "Requesting repair: ac filter clogged and throwing musty bad smell into room please send technician soon.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0257",
+    "description": "Requesting repair: ac filter clogged and throwing musty bad smell into room needs immediate inspection.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0258",
+    "description": "Requesting repair: ac filter clogged and throwing musty bad smell into room since yesterday.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0259",
+    "description": "Tenant complaint: ac filter clogged and throwing musty bad smell into room please send technician soon.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0260",
+    "description": "Tenant complaint: ac filter clogged and throwing musty bad smell into room needs immediate inspection.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0261",
+    "description": "Tenant complaint: ac filter clogged and throwing musty bad smell into room since yesterday.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0262",
+    "description": "Maintenance request: ac filter clogged and throwing musty bad smell into room please send technician soon.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0263",
+    "description": "Maintenance request: ac filter clogged and throwing musty bad smell into room needs immediate inspection.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0264",
+    "description": "Maintenance request: ac filter clogged and throwing musty bad smell into room since yesterday.",
+    "category": "hvac",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0265",
+    "description": "Urgent: balcony railing is loose and wobbling dangerously please send technician soon.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0266",
+    "description": "Urgent: balcony railing is loose and wobbling dangerously needs immediate inspection.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0267",
+    "description": "Urgent: balcony railing is loose and wobbling dangerously since yesterday.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0268",
+    "description": "Requesting repair: balcony railing is loose and wobbling dangerously please send technician soon.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0269",
+    "description": "Requesting repair: balcony railing is loose and wobbling dangerously needs immediate inspection.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0270",
+    "description": "Requesting repair: balcony railing is loose and wobbling dangerously since yesterday.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0271",
+    "description": "Tenant complaint: balcony railing is loose and wobbling dangerously please send technician soon.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0272",
+    "description": "Tenant complaint: balcony railing is loose and wobbling dangerously needs immediate inspection.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0273",
+    "description": "Tenant complaint: balcony railing is loose and wobbling dangerously since yesterday.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0274",
+    "description": "Maintenance request: balcony railing is loose and wobbling dangerously please send technician soon.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0275",
+    "description": "Maintenance request: balcony railing is loose and wobbling dangerously needs immediate inspection.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0276",
+    "description": "Maintenance request: balcony railing is loose and wobbling dangerously since yesterday.",
+    "category": "structural",
+    "priority": "urgent"
+  },
+  {
+    "id": "MAINT-BENCH-0277",
+    "description": "Urgent: deep diagonal crack appeared on living room exterior wall please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0278",
+    "description": "Urgent: deep diagonal crack appeared on living room exterior wall needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0279",
+    "description": "Urgent: deep diagonal crack appeared on living room exterior wall since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0280",
+    "description": "Requesting repair: deep diagonal crack appeared on living room exterior wall please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0281",
+    "description": "Requesting repair: deep diagonal crack appeared on living room exterior wall needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0282",
+    "description": "Requesting repair: deep diagonal crack appeared on living room exterior wall since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0283",
+    "description": "Tenant complaint: deep diagonal crack appeared on living room exterior wall please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0284",
+    "description": "Tenant complaint: deep diagonal crack appeared on living room exterior wall needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0285",
+    "description": "Tenant complaint: deep diagonal crack appeared on living room exterior wall since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0286",
+    "description": "Maintenance request: deep diagonal crack appeared on living room exterior wall please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0287",
+    "description": "Maintenance request: deep diagonal crack appeared on living room exterior wall needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0288",
+    "description": "Maintenance request: deep diagonal crack appeared on living room exterior wall since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0289",
+    "description": "Urgent: main entrance wooden door swollen due to rain and cannot be locked please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0290",
+    "description": "Urgent: main entrance wooden door swollen due to rain and cannot be locked needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0291",
+    "description": "Urgent: main entrance wooden door swollen due to rain and cannot be locked since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0292",
+    "description": "Requesting repair: main entrance wooden door swollen due to rain and cannot be locked please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0293",
+    "description": "Requesting repair: main entrance wooden door swollen due to rain and cannot be locked needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0294",
+    "description": "Requesting repair: main entrance wooden door swollen due to rain and cannot be locked since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0295",
+    "description": "Tenant complaint: main entrance wooden door swollen due to rain and cannot be locked please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0296",
+    "description": "Tenant complaint: main entrance wooden door swollen due to rain and cannot be locked needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0297",
+    "description": "Tenant complaint: main entrance wooden door swollen due to rain and cannot be locked since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0298",
+    "description": "Maintenance request: main entrance wooden door swollen due to rain and cannot be locked please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0299",
+    "description": "Maintenance request: main entrance wooden door swollen due to rain and cannot be locked needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0300",
+    "description": "Maintenance request: main entrance wooden door swollen due to rain and cannot be locked since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0301",
+    "description": "Urgent: bedroom window latch broken and window bangs in strong wind please send technician soon.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0302",
+    "description": "Urgent: bedroom window latch broken and window bangs in strong wind needs immediate inspection.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0303",
+    "description": "Urgent: bedroom window latch broken and window bangs in strong wind since yesterday.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0304",
+    "description": "Requesting repair: bedroom window latch broken and window bangs in strong wind please send technician soon.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0305",
+    "description": "Requesting repair: bedroom window latch broken and window bangs in strong wind needs immediate inspection.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0306",
+    "description": "Requesting repair: bedroom window latch broken and window bangs in strong wind since yesterday.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0307",
+    "description": "Tenant complaint: bedroom window latch broken and window bangs in strong wind please send technician soon.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0308",
+    "description": "Tenant complaint: bedroom window latch broken and window bangs in strong wind needs immediate inspection.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0309",
+    "description": "Tenant complaint: bedroom window latch broken and window bangs in strong wind since yesterday.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0310",
+    "description": "Maintenance request: bedroom window latch broken and window bangs in strong wind please send technician soon.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0311",
+    "description": "Maintenance request: bedroom window latch broken and window bangs in strong wind needs immediate inspection.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0312",
+    "description": "Maintenance request: bedroom window latch broken and window bangs in strong wind since yesterday.",
+    "category": "structural",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0313",
+    "description": "Urgent: tiles on kitchen floor cracked and coming loose please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0314",
+    "description": "Urgent: tiles on kitchen floor cracked and coming loose needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0315",
+    "description": "Urgent: tiles on kitchen floor cracked and coming loose since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0316",
+    "description": "Requesting repair: tiles on kitchen floor cracked and coming loose please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0317",
+    "description": "Requesting repair: tiles on kitchen floor cracked and coming loose needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0318",
+    "description": "Requesting repair: tiles on kitchen floor cracked and coming loose since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0319",
+    "description": "Tenant complaint: tiles on kitchen floor cracked and coming loose please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0320",
+    "description": "Tenant complaint: tiles on kitchen floor cracked and coming loose needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0321",
+    "description": "Tenant complaint: tiles on kitchen floor cracked and coming loose since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0322",
+    "description": "Maintenance request: tiles on kitchen floor cracked and coming loose please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0323",
+    "description": "Maintenance request: tiles on kitchen floor cracked and coming loose needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0324",
+    "description": "Maintenance request: tiles on kitchen floor cracked and coming loose since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0325",
+    "description": "Urgent: water seepage on ceiling from upper floor apartment please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0326",
+    "description": "Urgent: water seepage on ceiling from upper floor apartment needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0327",
+    "description": "Urgent: water seepage on ceiling from upper floor apartment since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0328",
+    "description": "Requesting repair: water seepage on ceiling from upper floor apartment please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0329",
+    "description": "Requesting repair: water seepage on ceiling from upper floor apartment needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0330",
+    "description": "Requesting repair: water seepage on ceiling from upper floor apartment since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0331",
+    "description": "Tenant complaint: water seepage on ceiling from upper floor apartment please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0332",
+    "description": "Tenant complaint: water seepage on ceiling from upper floor apartment needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0333",
+    "description": "Tenant complaint: water seepage on ceiling from upper floor apartment since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0334",
+    "description": "Maintenance request: water seepage on ceiling from upper floor apartment please send technician soon.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0335",
+    "description": "Maintenance request: water seepage on ceiling from upper floor apartment needs immediate inspection.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0336",
+    "description": "Maintenance request: water seepage on ceiling from upper floor apartment since yesterday.",
+    "category": "structural",
+    "priority": "high"
+  },
+  {
+    "id": "MAINT-BENCH-0337",
+    "description": "Urgent: paint peeling off balcony ceiling with damp patches please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0338",
+    "description": "Urgent: paint peeling off balcony ceiling with damp patches needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0339",
+    "description": "Urgent: paint peeling off balcony ceiling with damp patches since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0340",
+    "description": "Requesting repair: paint peeling off balcony ceiling with damp patches please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0341",
+    "description": "Requesting repair: paint peeling off balcony ceiling with damp patches needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0342",
+    "description": "Requesting repair: paint peeling off balcony ceiling with damp patches since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0343",
+    "description": "Tenant complaint: paint peeling off balcony ceiling with damp patches please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0344",
+    "description": "Tenant complaint: paint peeling off balcony ceiling with damp patches needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0345",
+    "description": "Tenant complaint: paint peeling off balcony ceiling with damp patches since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0346",
+    "description": "Maintenance request: paint peeling off balcony ceiling with damp patches please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0347",
+    "description": "Maintenance request: paint peeling off balcony ceiling with damp patches needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0348",
+    "description": "Maintenance request: paint peeling off balcony ceiling with damp patches since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0349",
+    "description": "Urgent: cabinet door hinge broken in modular kitchen please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0350",
+    "description": "Urgent: cabinet door hinge broken in modular kitchen needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0351",
+    "description": "Urgent: cabinet door hinge broken in modular kitchen since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0352",
+    "description": "Requesting repair: cabinet door hinge broken in modular kitchen please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0353",
+    "description": "Requesting repair: cabinet door hinge broken in modular kitchen needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0354",
+    "description": "Requesting repair: cabinet door hinge broken in modular kitchen since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0355",
+    "description": "Tenant complaint: cabinet door hinge broken in modular kitchen please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0356",
+    "description": "Tenant complaint: cabinet door hinge broken in modular kitchen needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0357",
+    "description": "Tenant complaint: cabinet door hinge broken in modular kitchen since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0358",
+    "description": "Maintenance request: cabinet door hinge broken in modular kitchen please send technician soon.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0359",
+    "description": "Maintenance request: cabinet door hinge broken in modular kitchen needs immediate inspection.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0360",
+    "description": "Maintenance request: cabinet door hinge broken in modular kitchen since yesterday.",
+    "category": "structural",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0361",
+    "description": "Urgent: pest problem with cockroaches in kitchen cabinets please send technician soon.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0362",
+    "description": "Urgent: pest problem with cockroaches in kitchen cabinets needs immediate inspection.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0363",
+    "description": "Urgent: pest problem with cockroaches in kitchen cabinets since yesterday.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0364",
+    "description": "Requesting repair: pest problem with cockroaches in kitchen cabinets please send technician soon.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0365",
+    "description": "Requesting repair: pest problem with cockroaches in kitchen cabinets needs immediate inspection.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0366",
+    "description": "Requesting repair: pest problem with cockroaches in kitchen cabinets since yesterday.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0367",
+    "description": "Tenant complaint: pest problem with cockroaches in kitchen cabinets please send technician soon.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0368",
+    "description": "Tenant complaint: pest problem with cockroaches in kitchen cabinets needs immediate inspection.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0369",
+    "description": "Tenant complaint: pest problem with cockroaches in kitchen cabinets since yesterday.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0370",
+    "description": "Maintenance request: pest problem with cockroaches in kitchen cabinets please send technician soon.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0371",
+    "description": "Maintenance request: pest problem with cockroaches in kitchen cabinets needs immediate inspection.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0372",
+    "description": "Maintenance request: pest problem with cockroaches in kitchen cabinets since yesterday.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0373",
+    "description": "Urgent: intercom phone to security gate has static and cannot hear guards please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0374",
+    "description": "Urgent: intercom phone to security gate has static and cannot hear guards needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0375",
+    "description": "Urgent: intercom phone to security gate has static and cannot hear guards since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0376",
+    "description": "Requesting repair: intercom phone to security gate has static and cannot hear guards please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0377",
+    "description": "Requesting repair: intercom phone to security gate has static and cannot hear guards needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0378",
+    "description": "Requesting repair: intercom phone to security gate has static and cannot hear guards since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0379",
+    "description": "Tenant complaint: intercom phone to security gate has static and cannot hear guards please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0380",
+    "description": "Tenant complaint: intercom phone to security gate has static and cannot hear guards needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0381",
+    "description": "Tenant complaint: intercom phone to security gate has static and cannot hear guards since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0382",
+    "description": "Maintenance request: intercom phone to security gate has static and cannot hear guards please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0383",
+    "description": "Maintenance request: intercom phone to security gate has static and cannot hear guards needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0384",
+    "description": "Maintenance request: intercom phone to security gate has static and cannot hear guards since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0385",
+    "description": "Urgent: garbage chute door stuck on 4th floor corridor please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0386",
+    "description": "Urgent: garbage chute door stuck on 4th floor corridor needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0387",
+    "description": "Urgent: garbage chute door stuck on 4th floor corridor since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0388",
+    "description": "Requesting repair: garbage chute door stuck on 4th floor corridor please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0389",
+    "description": "Requesting repair: garbage chute door stuck on 4th floor corridor needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0390",
+    "description": "Requesting repair: garbage chute door stuck on 4th floor corridor since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0391",
+    "description": "Tenant complaint: garbage chute door stuck on 4th floor corridor please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0392",
+    "description": "Tenant complaint: garbage chute door stuck on 4th floor corridor needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0393",
+    "description": "Tenant complaint: garbage chute door stuck on 4th floor corridor since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0394",
+    "description": "Maintenance request: garbage chute door stuck on 4th floor corridor please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0395",
+    "description": "Maintenance request: garbage chute door stuck on 4th floor corridor needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0396",
+    "description": "Maintenance request: garbage chute door stuck on 4th floor corridor since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0397",
+    "description": "Urgent: car parking slot occupied repeatedly by unauthorized visitor vehicle please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0398",
+    "description": "Urgent: car parking slot occupied repeatedly by unauthorized visitor vehicle needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0399",
+    "description": "Urgent: car parking slot occupied repeatedly by unauthorized visitor vehicle since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0400",
+    "description": "Requesting repair: car parking slot occupied repeatedly by unauthorized visitor vehicle please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0401",
+    "description": "Requesting repair: car parking slot occupied repeatedly by unauthorized visitor vehicle needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0402",
+    "description": "Requesting repair: car parking slot occupied repeatedly by unauthorized visitor vehicle since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0403",
+    "description": "Tenant complaint: car parking slot occupied repeatedly by unauthorized visitor vehicle please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0404",
+    "description": "Tenant complaint: car parking slot occupied repeatedly by unauthorized visitor vehicle needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0405",
+    "description": "Tenant complaint: car parking slot occupied repeatedly by unauthorized visitor vehicle since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0406",
+    "description": "Maintenance request: car parking slot occupied repeatedly by unauthorized visitor vehicle please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0407",
+    "description": "Maintenance request: car parking slot occupied repeatedly by unauthorized visitor vehicle needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0408",
+    "description": "Maintenance request: car parking slot occupied repeatedly by unauthorized visitor vehicle since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0409",
+    "description": "Urgent: gym treadmill belt slipping during workout session please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0410",
+    "description": "Urgent: gym treadmill belt slipping during workout session needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0411",
+    "description": "Urgent: gym treadmill belt slipping during workout session since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0412",
+    "description": "Requesting repair: gym treadmill belt slipping during workout session please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0413",
+    "description": "Requesting repair: gym treadmill belt slipping during workout session needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0414",
+    "description": "Requesting repair: gym treadmill belt slipping during workout session since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0415",
+    "description": "Tenant complaint: gym treadmill belt slipping during workout session please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0416",
+    "description": "Tenant complaint: gym treadmill belt slipping during workout session needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0417",
+    "description": "Tenant complaint: gym treadmill belt slipping during workout session since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0418",
+    "description": "Maintenance request: gym treadmill belt slipping during workout session please send technician soon.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0419",
+    "description": "Maintenance request: gym treadmill belt slipping during workout session needs immediate inspection.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0420",
+    "description": "Maintenance request: gym treadmill belt slipping during workout session since yesterday.",
+    "category": "other",
+    "priority": "low"
+  },
+  {
+    "id": "MAINT-BENCH-0421",
+    "description": "Urgent: termite dust noticed behind master bedroom wardrobe please send technician soon.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0422",
+    "description": "Urgent: termite dust noticed behind master bedroom wardrobe needs immediate inspection.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0423",
+    "description": "Urgent: termite dust noticed behind master bedroom wardrobe since yesterday.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0424",
+    "description": "Requesting repair: termite dust noticed behind master bedroom wardrobe please send technician soon.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0425",
+    "description": "Requesting repair: termite dust noticed behind master bedroom wardrobe needs immediate inspection.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0426",
+    "description": "Requesting repair: termite dust noticed behind master bedroom wardrobe since yesterday.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0427",
+    "description": "Tenant complaint: termite dust noticed behind master bedroom wardrobe please send technician soon.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0428",
+    "description": "Tenant complaint: termite dust noticed behind master bedroom wardrobe needs immediate inspection.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0429",
+    "description": "Tenant complaint: termite dust noticed behind master bedroom wardrobe since yesterday.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0430",
+    "description": "Maintenance request: termite dust noticed behind master bedroom wardrobe please send technician soon.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0431",
+    "description": "Maintenance request: termite dust noticed behind master bedroom wardrobe needs immediate inspection.",
+    "category": "other",
+    "priority": "medium"
+  },
+  {
+    "id": "MAINT-BENCH-0432",
+    "description": "Maintenance request: termite dust noticed behind master bedroom wardrobe since yesterday.",
+    "category": "other",
+    "priority": "medium"
+  }
+]

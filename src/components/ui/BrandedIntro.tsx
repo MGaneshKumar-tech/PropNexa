@@ -9,13 +9,13 @@ export function BrandedIntro() {
     if (typeof window !== 'undefined') {
       const classList = document.documentElement.classList
       if (classList.contains('intro-done')) {
-        setPhase('done')
-        return
+        const tDone = setTimeout(() => setPhase('done'), 0)
+        return () => clearTimeout(tDone)
       }
 
       const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches || classList.contains('intro-reduced')
       if (prefersReduced) {
-        setPhase('tagline')
+        const tTag = setTimeout(() => setPhase('tagline'), 0)
         const tReduce = setTimeout(() => {
           setPhase('fadeout')
           classList.add('intro-revealing')
@@ -25,7 +25,10 @@ export function BrandedIntro() {
             classList.add('intro-done')
           }, 300)
         }, 300)
-        return () => clearTimeout(tReduce)
+        return () => {
+          clearTimeout(tTag)
+          clearTimeout(tReduce)
+        }
       }
     }
 

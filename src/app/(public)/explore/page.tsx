@@ -23,6 +23,7 @@ import { PropertyCard, PropertyItem } from '@/components/ui/PropertyCard'
 import { CompareModal, PropertyCompareItem } from '@/components/ui/CompareModal'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PropertyCardSkeleton } from '@/components/ui/Skeleton'
+import { createClient } from '@/lib/supabase/client'
 
 // Comprehensive sample dataset representing multi-category listings
 const DEMO_PROPERTIES: PropertyCompareItem[] = [
@@ -128,11 +129,48 @@ function ExploreContent() {
   const [favorites, setFavorites] = useState<string[]>([])
   const [compareItems, setCompareItems] = useState<PropertyCompareItem[]>([])
   const [isCompareOpen, setIsCompareOpen] = useState(false)
+  const [liveProperties, setLiveProperties] = useState<PropertyCompareItem[]>([])
 
   useEffect(() => {
-    if (initialCategory) setCategory(initialCategory)
-    if (initialType) setListingType(initialType)
-    if (initialQuery) setKeyword(initialQuery)
+    async function loadLiveListings() {
+      try {
+        const supabase = createClient()
+        const { data: props } = await supabase
+          .from('properties')
+          .select('id, title, category, sub_category, listing_type, price, area_sqft, bedrooms, bathrooms, city, verification_stage, status')
+          .eq('status', 'published')
+
+        if (props && props.length > 0) {
+          const formatted: PropertyCompareItem[] = props.map((p) => ({
+            id: p.id,
+            title: p.title,
+            category: p.category,
+            sub_category: p.sub_category,
+            listing_type: p.listing_type,
+            price: Number(p.price),
+            area_sqft: p.area_sqft,
+            bedrooms: p.bedrooms,
+            bathrooms: p.bathrooms,
+            city: p.city,
+            verification_stage: p.verification_stage === 'approved' ? 'Approved & Listed' : 'Evidence Submitted',
+            image_url: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
+          }))
+          setLiveProperties(formatted)
+        }
+      } catch {
+        // Fallback cleanly to benchmark properties
+      }
+    }
+    loadLiveListings()
+  }, [])
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (initialCategory) setCategory(initialCategory)
+      if (initialType) setListingType(initialType)
+      if (initialQuery) setKeyword(initialQuery)
+    }, 0)
+    return () => clearTimeout(t)
   }, [initialCategory, initialType, initialQuery])
 
   const toggleFavorite = (id: string) => {
@@ -161,8 +199,12 @@ function ExploreContent() {
     setSortBy('newest')
   }
 
+  const allAvailableProperties = useMemo(() => {
+    return [...liveProperties, ...DEMO_PROPERTIES]
+  }, [liveProperties])
+
   const filteredProperties = useMemo(() => {
-    return DEMO_PROPERTIES.filter((item) => {
+    return allAvailableProperties.filter((item) => {
       const matchKeyword =
         !keyword ||
         item.title.toLowerCase().includes(keyword.toLowerCase()) ||
@@ -177,7 +219,7 @@ function ExploreContent() {
       if (sortBy === 'price_high') return b.price - a.price
       return 0
     })
-  }, [keyword, category, listingType, city, sortBy])
+  }, [allAvailableProperties, keyword, category, listingType, city, sortBy])
 
   return (
     <div className="space-y-8">

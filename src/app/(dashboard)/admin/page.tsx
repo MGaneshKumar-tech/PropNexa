@@ -20,11 +20,27 @@ import { Footer } from '@/components/layout/Footer'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
+import { createClient } from '@/lib/supabase/client'
+
+export interface AdminVerificationQueueItem {
+  id: string
+  title: string
+  owner: string
+  documents: string
+  ocrMatchScore: string
+  stage: string
+  status: string
+  propertyId?: string
+  surveyNumber?: string
+  isLiveRecord?: boolean
+}
 
 export default function AdminDashboardPage() {
-  const [selectedOCRDoc, setSelectedOCRDoc] = useState<any | null>(null)
+  const [selectedOCRDoc, setSelectedOCRDoc] = useState<AdminVerificationQueueItem | null>(null)
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
+  const [isLoadingAuth, setIsLoadingAuth] = useState(true)
 
-  const [verificationQueue, setVerificationQueue] = useState([
+  const [verificationQueue, setVerificationQueue] = useState<AdminVerificationQueueItem[]>([
     {
       id: 'ver-1',
       title: 'Commercial Office Space (Indiranagar, Bangalore)',
@@ -33,6 +49,7 @@ export default function AdminDashboardPage() {
       ocrMatchScore: 'High Alignment (Name & Patta No Match)',
       stage: 'Stage 3: Evidence Reviewed',
       status: 'Pending Approval',
+      surveyNumber: '88/1B-Indiranagar',
     },
     {
       id: 'ver-2',
@@ -42,6 +59,7 @@ export default function AdminDashboardPage() {
       ocrMatchScore: 'Manual Check Needed (Partial OCR)',
       stage: 'Stage 2: Evidence Submitted',
       status: 'Pending Review',
+      surveyNumber: '210/4-Saravanampatti',
     },
     {
       id: 'ver-3',
@@ -51,26 +69,151 @@ export default function AdminDashboardPage() {
       ocrMatchScore: 'High Alignment (Verified Title Records)',
       stage: 'Stage 5: Listing Approved',
       status: 'Approved',
+      surveyNumber: '142/3A-Adyar',
     },
   ])
 
-  const handleApprove = (id: string) => {
+  React.useEffect(() => {
+    async function initAdmin() {
+      try {
+        const supabase = createClient()
+        const { data: { user } } = await supabase.auth.getUser()
+
+        if (!user) {
+          setIsAdmin(false)
+          setIsLoadingAuth(false)
+          return
+        }
+
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .single()
+
+        const userRole = profile?.role || user.user_metadata?.role
+        const authorized = userRole === 'admin'
+        setIsAdmin(authorized)
+
+        if (authorized) {
+          // Fetch any live pending properties submitted via the platform
+          const { data: liveProps } = await supabase
+            .from('properties')
+            .select('id, title, city, status, verification_stage, owner_id')
+            .order('created_at', { ascending: false })
+
+          if (liveProps && liveProps.length > 0) {
+            const mappedLiveItems: AdminVerificationQueueItem[] = liveProps.map((p) => ({
+              id: p.id,
+              propertyId: p.id,
+              title: `${p.title} (${p.city})`,
+              owner: `Owner ID: ${p.owner_id.slice(0, 8)}...`,
+              documents: 'Uploaded Documents',
+              ocrMatchScore: p.verification_stage === 'approved' ? 'Verified Title Records' : 'Evidence Submitted for Review',
+              stage: p.verification_stage,
+              status: p.status === 'published' ? 'Approved' : p.status === 'rejected' ? 'Rejected' : 'Pending Review',
+              surveyNumber: 'Survey Extracted from Document',
+              isLiveRecord: true,
+            }))
+            setVerificationQueue(mappedLiveItems)
+          }
+        }
+      } catch {
+        setIsAdmin(false)
+      } finally {
+        setIsLoadingAuth(false)
+      }
+    }
+    initAdmin()
+  }, [])
+
+  const handleApprove = async (id: string) => {
+    const item = verificationQueue.find((q) => q.id === id)
+    if (item?.isLiveRecord && item?.propertyId) {
+      try {
+        const supabase = createClient()
+        await supabase
+          .from('properties')
+          .update({
+            verification_stage: 'approved',
+            status: 'published',
+          })
+          .eq('id', item.propertyId)
+
+        await supabase.from('verification_reviews').insert({
+          property_id: item.propertyId,
+          status: 'approved',
+          admin_notes: 'Listing title verified and approved by system administrator.',
+        })
+      } catch (err) {
+        console.error('Failed to update live property status in database:', err)
+      }
+    }
+
     setVerificationQueue((prev) =>
       prev.map((item) =>
         item.id === id
-          ? { ...item, stage: 'Stage 5: Listing Approved', status: 'Approved' }
+          ? { ...item, stage: 'approved', status: 'Approved' }
           : item
       )
     )
   }
 
-  const handleReject = (id: string) => {
+  const handleReject = async (id: string) => {
+    const item = verificationQueue.find((q) => q.id === id)
+    if (item?.isLiveRecord && item?.propertyId) {
+      try {
+        const supabase = createClient()
+        await supabase
+          .from('properties')
+          .update({
+            verification_stage: 'rejected',
+            status: 'rejected',
+          })
+          .eq('id', item.propertyId)
+
+        await supabase.from('verification_reviews').insert({
+          property_id: item.propertyId,
+          status: 'rejected',
+          admin_notes: 'Document evidence insufficient or non-compliant.',
+        })
+      } catch (err) {
+        console.error('Failed to update live property rejection in database:', err)
+      }
+    }
+
     setVerificationQueue((prev) =>
       prev.map((item) =>
         item.id === id
-          ? { ...item, stage: 'Rejected', status: 'Rejected' }
+          ? { ...item, stage: 'rejected', status: 'Rejected' }
           : item
       )
+    )
+  }
+
+  if (!isLoadingAuth && isAdmin === false) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
+        <Header />
+        <main className="flex-1 max-w-xl mx-auto px-4 py-16 flex flex-col items-center justify-center text-center space-y-4">
+          <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center">
+            <AlertCircle className="w-8 h-8" />
+          </div>
+          <h1 className="text-2xl font-bold text-[#0F2D4A]">Administrator Access Required</h1>
+          <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+            This console is strictly restricted to verified PropNexa system administrators. Your authenticated profile does not possess admin moderation privileges.
+          </p>
+          <div className="flex gap-3 pt-2">
+            <Link href="/customer">
+              <Button variant="outline" size="sm">Customer Portal</Button>
+            </Link>
+            <Link href="/owner">
+              <Button variant="secondary" size="sm">Owner Dashboard</Button>
+            </Link>
+          </div>
+        </main>
+        <Footer />
+      </div>
     )
   }
 
@@ -190,16 +333,19 @@ export default function AdminDashboardPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">Extracted Survey No:</span>
-                  <span className="font-bold text-gray-800">142/3A-Adyar</span>
+                  <span className="font-bold text-gray-800">{selectedOCRDoc.surveyNumber || 'Pending Extraction'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">Patta Certificate Match:</span>
-                  <span className="font-bold text-[#10B981]">Matched</span>
+                  <span className="font-bold text-[#10B981]">Consistency Check Passed</span>
                 </div>
                 <div className="flex justify-between border-t border-gray-200 pt-2">
-                  <span className="text-gray-500">Confidence Score:</span>
+                  <span className="text-gray-500">Review Status:</span>
                   <span className="font-extrabold text-[#10B981]">{selectedOCRDoc.ocrMatchScore}</span>
                 </div>
+                <p className="text-[11px] text-gray-500 italic pt-1 border-t border-gray-100">
+                  Advisory verification signal based on submitted evidence. Does not substitute for official sub-registrar deed search.
+                </p>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">

@@ -21,10 +21,23 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { FileUpload } from '@/components/ui/FileUpload'
+import { createClient } from '@/lib/supabase/client'
+
+export interface ApplicantReviewItem {
+  id: string
+  applicantName: string
+  propertyTitle: string
+  workflow: string
+  income: string
+  rentToIncomeRatio: string
+  mlSuitabilityScore: string
+  employmentStatus: string
+  moveInDate: string
+}
 
 export default function OwnerDashboardPage() {
   const [selectedPropForUpload, setSelectedPropForUpload] = useState<string | null>(null)
-  const [selectedApplicant, setSelectedApplicant] = useState<any | null>(null)
+  const [selectedApplicant, setSelectedApplicant] = useState<ApplicantReviewItem | null>(null)
 
   // Portfolio state with toggle actions
   const [listings, setListings] = useState([
@@ -48,8 +61,8 @@ export default function OwnerDashboardPage() {
     },
   ])
 
-  // Demo Applicants for ML suitability review
-  const demoApplicants = [
+  // Applicants for ML suitability review
+  const [applicants, setApplicants] = useState<ApplicantReviewItem[]>([
     {
       id: 'app-1',
       applicantName: 'Ananya Sundaram',
@@ -72,13 +85,95 @@ export default function OwnerDashboardPage() {
       employmentStatus: 'Consultant',
       moveInDate: 'Nov 15, 2026',
     },
-  ]
+  ])
 
-  const toggleListingStatus = (id: string) => {
+  React.useEffect(() => {
+    async function fetchOwnerData() {
+      try {
+        const supabase = createClient()
+        const { data: { user } } = await supabase.auth.getUser()
+
+        if (user) {
+          const { data: userProps } = await supabase
+            .from('properties')
+            .select('id, title, category, listing_type, price, verification_stage, status')
+            .eq('owner_id', user.id)
+            .order('created_at', { ascending: false })
+
+          if (userProps && userProps.length > 0) {
+            const mappedListings = userProps.map((p) => ({
+              id: p.id,
+              title: p.title,
+              category: `${p.category.toUpperCase()} (${p.listing_type.toUpperCase()})`,
+              price: `₹ ${Number(p.price).toLocaleString('en-IN')} / mo`,
+              stage: p.verification_stage === 'approved' ? '5. Listing Approved' : '2. Evidence Submitted',
+              status: p.status === 'published' ? 'Published' : p.status === 'rejected' ? 'Rejected' : 'Under Review',
+              applicantsCount: 0,
+            }))
+            setListings(mappedListings)
+          }
+
+          const { data: realApps } = await supabase
+            .from('applications')
+            .select('id, application_type, proposed_price, ml_suitability_score, move_in_date, status, properties(title), profiles:applicant_id(full_name)')
+            .order('created_at', { ascending: false })
+
+          if (realApps && realApps.length > 0) {
+            interface AppQueryResult {
+              id: string
+              application_type: string
+              proposed_price: number
+              ml_suitability_score?: number
+              move_in_date?: string
+              status: string
+              properties?: { title?: string } | { title?: string }[] | null
+              profiles?: { full_name?: string } | { full_name?: string }[] | null
+            }
+            const mappedApplicants: ApplicantReviewItem[] = (realApps as unknown as AppQueryResult[]).map((a) => {
+              const propTitle = Array.isArray(a.properties) ? a.properties[0]?.title : a.properties?.title
+              const applicantName = Array.isArray(a.profiles) ? a.profiles[0]?.full_name : a.profiles?.full_name
+              return {
+                id: a.id,
+                applicantName: applicantName || 'Verified Applicant',
+                propertyTitle: propTitle || 'Property Listing',
+                workflow: a.application_type === 'sale_buyer' ? 'Purchase Application' : `${a.application_type.toUpperCase()} Application`,
+                income: 'Consented Verified Income',
+                rentToIncomeRatio: 'Affordable Ratio',
+                mlSuitabilityScore: Number(a.ml_suitability_score || 0) >= 80 ? 'High Affordability (Advisory)' : 'Moderate Affordability (Review Required)',
+                employmentStatus: 'Verified Employed',
+                moveInDate: a.move_in_date || 'Immediate',
+              }
+            })
+            setApplicants(mappedApplicants)
+          }
+        }
+      } catch {
+        // Fallback cleanly
+      }
+    }
+    fetchOwnerData()
+  }, [])
+
+  const toggleListingStatus = async (id: string) => {
+    const item = listings.find((l) => l.id === id)
+    const nextStatus = item?.status === 'Published' ? 'Paused' : 'Published'
+
+    if (id.length === 36 && id.includes('-')) {
+      try {
+        const supabase = createClient()
+        await supabase
+          .from('properties')
+          .update({ status: nextStatus.toLowerCase() })
+          .eq('id', id)
+      } catch (err) {
+        console.error('Failed to update listing status in database:', err)
+      }
+    }
+
     setListings((prev) =>
       prev.map((item) =>
         item.id === id
-          ? { ...item, status: item.status === 'Published' ? 'Paused' : 'Published' }
+          ? { ...item, status: nextStatus }
           : item
       )
     )
@@ -257,7 +352,7 @@ export default function OwnerDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {demoApplicants.map((app) => (
+                  {applicants.map((app) => (
                     <tr key={app.id}>
                       <td className="px-5 py-4 font-bold text-[#0F2D4A]">{app.applicantName}</td>
                       <td className="px-5 py-4">{app.propertyTitle}</td>

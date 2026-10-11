@@ -13,8 +13,7 @@ import {
   Briefcase, 
   Settings,
   ChevronDown,
-  LogOut,
-  User
+  LogOut
 } from 'lucide-react'
 import { Logo } from '@/components/ui/Logo'
 import { Button } from '@/components/ui/Button'
@@ -47,7 +46,8 @@ export function Header() {
         authListener?.subscription?.unsubscribe()
       }
     } catch {
-      setUser(null)
+      const t = setTimeout(() => setUser(null), 0)
+      return () => clearTimeout(t)
     }
   }, [])
 
