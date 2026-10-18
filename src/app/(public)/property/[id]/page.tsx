@@ -23,7 +23,8 @@ import {
   X,
   Info,
   UserCheck,
-  Award
+  Award,
+  AlertTriangle
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -70,6 +71,13 @@ export default function PropertyDetailPage() {
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [userRole, setUserRole] = useState<'customer' | 'owner' | 'admin' | null>(null)
   const [isOwnerOfProperty, setIsOwnerOfProperty] = useState(false)
+
+  // Suspicious listing reporting state
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false)
+  const [reportReason, setReportReason] = useState('fake_listing')
+  const [reportDetails, setReportDetails] = useState('')
+  const [reportSuccess, setReportSuccess] = useState(false)
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false)
 
   // Demo dataset repository
   const propertiesData: Record<string, PropertyDetailItem> = {
@@ -162,6 +170,8 @@ export default function PropertyDetailPage() {
       try {
         const supabase = createClient()
         const { data: { user } } = await supabase.auth.getUser()
+        let resolvedRole: 'customer' | 'owner' | 'admin' = 'customer'
+
         if (user) {
           setCurrentUser(user)
           const { data: profile } = await supabase
@@ -170,13 +180,11 @@ export default function PropertyDetailPage() {
             .eq('id', user.id)
             .single()
 
-          const role = profile?.role || user.user_metadata?.role || 'customer'
-          setUserRole(role)
-
-          if (role === 'owner' || (property?.owner_id && property.owner_id === user.id)) {
-            setIsOwnerOfProperty(true)
-          }
+          resolvedRole = profile?.role || user.user_metadata?.role || 'customer'
+          setUserRole(resolvedRole)
         }
+
+        let resolvedOwnerId: string | undefined = property?.owner_id
 
         // Live Supabase lookup if propertyId is a real UUID
         if (propertyId && propertyId.length === 36 && propertyId.includes('-')) {
@@ -187,6 +195,21 @@ export default function PropertyDetailPage() {
             .maybeSingle()
 
           if (liveProp) {
+            resolvedOwnerId = liveProp.owner_id
+            // Fetch real property images
+            const { data: propImgs } = await supabase
+              .from('property_images')
+              .select('image_url')
+              .eq('property_id', propertyId)
+              .order('display_order', { ascending: true })
+
+            const realImages = (propImgs && propImgs.length > 0)
+              ? propImgs.map((img) => img.image_url)
+              : [
+                  'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
+                  'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
+                ]
+
             setProperty({
               id: liveProp.id,
               title: liveProp.title,
@@ -209,12 +232,27 @@ export default function PropertyDetailPage() {
               amenities: Array.isArray(liveProp.amenities) ? liveProp.amenities : ['Power Backup', 'Security Guard'],
               estimated_rent_min: Number(liveProp.estimated_rent_min || Math.round(Number(liveProp.price) * 0.94)),
               estimated_rent_max: Number(liveProp.estimated_rent_max || Math.round(Number(liveProp.price) * 1.06)),
-              images: [
-                'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
-                'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
-              ],
+              images: realImages,
             })
           }
+
+          // Check favorite persistence
+          if (user) {
+            const { data: fav } = await supabase
+              .from('saved_properties')
+              .select('id')
+              .eq('user_id', user.id)
+              .eq('property_id', propertyId)
+              .maybeSingle()
+            if (fav) setIsFavorite(true)
+          }
+        }
+
+        // Strictly verify that current authenticated user is the legitimate owner of THIS listing
+        if (user && resolvedOwnerId && user.id === resolvedOwnerId) {
+          setIsOwnerOfProperty(true)
+        } else {
+          setIsOwnerOfProperty(false)
         }
       } catch {
         // Fallback gracefully to demo record
@@ -222,6 +260,64 @@ export default function PropertyDetailPage() {
     }
     loadPropertyAndUser()
   }, [propertyId])
+
+  const handleToggleFavorite = async () => {
+    const nextFav = !isFavorite
+    setIsFavorite(nextFav)
+    try {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      if (user && propertyId && propertyId.length === 36) {
+        if (nextFav) {
+          await supabase.from('saved_properties').insert({ user_id: user.id, property_id: propertyId })
+        } else {
+          await supabase.from('saved_properties').delete().eq('user_id', user.id).eq('property_id', propertyId)
+        }
+      }
+    } catch (err) {
+      console.error('Failed to toggle favorite:', err)
+    }
+  }
+
+  const handleReportListing = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsSubmittingReport(true)
+    try {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+
+      // Log moderation audit report
+      await supabase.from('audit_logs').insert({
+        user_id: user?.id || null,
+        action: 'report_suspicious_listing',
+        entity_type: 'property',
+        entity_id: property.id.length === 36 ? property.id : null,
+        metadata: {
+          property_id: property.id,
+          property_title: property.title,
+          reason: reportReason,
+          details: reportDetails,
+          reported_at: new Date().toISOString()
+        }
+      })
+
+      // If user is logged in, alert system admins
+      if (user) {
+        await supabase.from('notifications').insert({
+          user_id: user.id,
+          title: 'Listing Report Acknowledged',
+          message: `Your report regarding "${property.title}" has been escalated to PropNexa Moderation for verification review.`,
+          type: 'warning'
+        })
+      }
+
+      setReportSuccess(true)
+    } catch (err) {
+      console.error('Report submission failed:', err)
+    } finally {
+      setIsSubmittingReport(false)
+    }
+  }
 
   const getApplyButtonLabel = (type: string) => {
     if (type === 'rent') return 'Apply for Rent'
@@ -270,7 +366,7 @@ export default function PropertyDetailPage() {
             </div>
 
             <button
-              onClick={() => setIsFavorite(!isFavorite)}
+              onClick={handleToggleFavorite}
               className={`p-3 rounded-2xl border transition-all ${
                 isFavorite ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-gray-200 text-gray-500 hover:bg-slate-50'
               }`}
@@ -422,18 +518,18 @@ export default function PropertyDetailPage() {
                 <CardContent className="space-y-3 pt-4">
                   <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-[#0F2D4A] flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#10B981] shrink-0" />
-                    <span>Stage 5: Approved & Published on PropNexa</span>
+                    <span>Status: {property.verification_stage}</span>
                   </div>
 
-                  <Link href="/owner" className="block">
+                  <Link href={`/owner/create-listing?edit=${property.id}`} className="block">
                     <Button variant="primary" size="lg" className="w-full font-bold shadow-sm gap-1.5">
-                      <Building2 className="w-4 h-4" /> Go to Owner Dashboard
+                      <FileText className="w-4 h-4 text-white" /> Edit Property Details
                     </Button>
                   </Link>
 
-                  <Link href="/owner/create-listing" className="block">
+                  <Link href="/owner" className="block">
                     <Button variant="outline" size="md" className="w-full font-bold gap-1.5">
-                      <FileText className="w-4 h-4 text-[#0F2D4A]" /> Edit Property Details
+                      <Building2 className="w-4 h-4 text-[#0F2D4A]" /> Manage Applications & Status
                     </Button>
                   </Link>
                 </CardContent>
@@ -504,6 +600,18 @@ export default function PropertyDetailPage() {
                     <MessageSquare className="w-4 h-4 text-[#0F2D4A]" />
                     Inquire / Contact Owner
                   </Button>
+
+                  <button
+                    onClick={() => {
+                      setReportSuccess(false)
+                      setReportDetails('')
+                      setIsReportModalOpen(true)
+                    }}
+                    className="w-full text-center text-xs text-rose-600 hover:text-rose-700 hover:underline flex items-center justify-center gap-1.5 pt-2 font-medium"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    Report Suspicious Listing to Moderation
+                  </button>
                 </CardContent>
               </Card>
             )}
@@ -536,7 +644,100 @@ export default function PropertyDetailPage() {
           onClose={() => setIsInquiryOpen(false)}
           propertyTitle={property.title}
           ownerName={property.owner_name}
+          propertyId={property.id}
+          ownerId={property.owner_id}
         />
+
+        {/* Report Suspicious Listing Modal */}
+        {isReportModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+            <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div className="flex items-center gap-2 text-rose-600">
+                  <AlertTriangle className="w-5 h-5" />
+                  <h3 className="font-extrabold text-[#0F2D4A] text-base">Report Listing</h3>
+                </div>
+                <button
+                  onClick={() => setIsReportModalOpen(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {reportSuccess ? (
+                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-2">
+                  <ShieldCheck className="w-8 h-8 text-[#10B981] mx-auto" />
+                  <h4 className="font-bold text-[#0F2D4A] text-sm">Report Submitted for Moderation</h4>
+                  <p className="text-xs text-gray-600">
+                    Thank you for safeguarding PropNexa. Our administrative team will review the title deeds and listing details promptly.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-2 w-full font-bold"
+                    onClick={() => setIsReportModalOpen(false)}
+                  >
+                    Close
+                  </Button>
+                </div>
+              ) : (
+                <form onSubmit={handleReportListing} className="space-y-4">
+                  <p className="text-xs text-gray-600">
+                    Help us prevent fraud. If this listing contains misleading pricing, duplicate photos, fraudulent ownership claims, or inaccurate details, please notify moderation.
+                  </p>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Issue Category</label>
+                    <select
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                    >
+                      <option value="fake_listing">Suspected Fake / Non-Existent Property</option>
+                      <option value="duplicate_listing">Duplicate Listing of Another Property</option>
+                      <option value="inaccurate_pricing">Misleading or Fraudulent Price</option>
+                      <option value="fraudulent_deed">Invalid / Mismatched Title Deed</option>
+                      <option value="unauthorized_owner">Lister is Not Legitimate Owner/Agent</option>
+                      <option value="other">Other Violation</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 block mb-1">Details & Evidence</label>
+                    <textarea
+                      rows={3}
+                      value={reportDetails}
+                      onChange={(e) => setReportDetails(e.target.value)}
+                      placeholder="Describe the discrepancy or why you believe this listing requires moderation review..."
+                      required
+                      className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                    />
+                  </div>
+
+                  <div className="flex gap-2 justify-end pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsReportModalOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={isSubmittingReport}
+                      className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
+                    >
+                      {isSubmittingReport ? 'Submitting...' : 'Submit Report'}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
 
       </main>
 

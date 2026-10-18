@@ -1,7 +1,8 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect, Suspense } from 'react'
 import Link from 'next/link'
+import { useSearchParams, useRouter } from 'next/navigation'
 import { 
   Building2, 
   MapPin, 
@@ -14,7 +15,8 @@ import {
   Sparkles,
   FileCheck2,
   AlertCircle,
-  Check
+  Check,
+  Loader2
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -24,13 +26,33 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/Input'
 import { FileUpload } from '@/components/ui/FileUpload'
 import { createClient } from '@/lib/supabase/client'
+import { uploadPropertyImage, uploadOwnershipDocument } from '@/lib/supabase/storage'
 
-export default function CreateListingPage() {
+function CreateListingWizard() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const editId = searchParams?.get('edit')
+
   const [currentStep, setCurrentStep] = useState(1)
   const [submitted, setSubmitted] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [uploadStatusText, setUploadStatusText] = useState<string>('')
   const [createdPropertyId, setCreatedPropertyId] = useState<string | null>(null)
+
+  // Real file objects
+  const [imageFiles, setImageFiles] = useState<File[]>([])
+  const [documentFiles, setDocumentFiles] = useState<File[]>([])
+
+  // AI Valuation State
+  const [aiValuation, setAiValuation] = useState<{
+    point: number
+    min: number
+    max: number
+    confidence: number
+    factors: string[]
+  } | null>(null)
+  const [isCalculatingValuation, setIsCalculatingValuation] = useState(false)
 
   // Form State
   const [formData, setFormData] = useState({
@@ -61,6 +83,55 @@ export default function CreateListingPage() {
     documentsUploaded: [] as string[],
   })
 
+  // Load existing property data if in edit mode
+  useEffect(() => {
+    async function loadEditProperty() {
+      if (!editId) return
+      try {
+        const supabase = createClient()
+        const { data: prop, error } = await supabase
+          .from('properties')
+          .select('*')
+          .eq('id', editId)
+          .single()
+
+        if (prop) {
+          setFormData({
+            title: prop.title || '',
+            category: prop.category || 'residential',
+            sub_category: prop.sub_category || 'Apartment',
+            listing_type: prop.listing_type || 'rent',
+            description: prop.description || '',
+            address: prop.address || '',
+            city: prop.city || 'Chennai',
+            state: prop.state || 'Tamil Nadu',
+            pincode: prop.pincode || '',
+            landmark: '',
+            bedrooms: String(prop.bedrooms || '2'),
+            bathrooms: String(prop.bathrooms || '2'),
+            area_sqft: String(prop.area_sqft || ''),
+            carpet_area: '',
+            floor: '2',
+            total_floors: '5',
+            furnishing: 'semi-furnished',
+            price: String(prop.price || ''),
+            security_deposit: String(prop.security_deposit || ''),
+            maintenance: '',
+            is_negotiable: false,
+            lease_duration: '11 Months',
+            amenities: Array.isArray(prop.amenities) ? prop.amenities : ['Power Backup'],
+            imagesUploaded: [],
+            documentsUploaded: [],
+          })
+          setCreatedPropertyId(prop.id)
+        }
+      } catch (err) {
+        console.error('Failed to load listing for edit:', err)
+      }
+    }
+    loadEditProperty()
+  }, [editId])
+
   const totalSteps = 8
 
   const toggleAmenity = (item: string) => {
@@ -87,6 +158,7 @@ export default function CreateListingPage() {
     e.preventDefault()
     setSubmitError(null)
     setIsSubmitting(true)
+    setUploadStatusText('Saving listing details to database...')
 
     try {
       const supabase = createClient()
@@ -124,45 +196,121 @@ export default function CreateListingPage() {
         estimated_rent_max: Math.round(numericPrice * 1.06),
       }
 
-      const { data: insertedProp, error: insertErr } = await supabase
-        .from('properties')
-        .insert(propertyRecord)
-        .select('id')
-        .single()
+      let targetPropId = editId
 
-      if (insertErr) {
-        throw new Error(insertErr.message)
+      if (editId) {
+        // Edit existing listing
+        const { error: updateErr } = await supabase
+          .from('properties')
+          .update(propertyRecord)
+          .eq('id', editId)
+          .eq('owner_id', user.id)
+
+        if (updateErr) throw new Error(updateErr.message)
+      } else {
+        // Create new listing
+        const { data: insertedProp, error: insertErr } = await supabase
+          .from('properties')
+          .insert(propertyRecord)
+          .select('id')
+          .single()
+
+        if (insertErr) throw new Error(insertErr.message)
+        if (!insertedProp) throw new Error('Failed to generate listing ID')
+        targetPropId = insertedProp.id
       }
 
-      if (insertedProp) {
-        setCreatedPropertyId(insertedProp.id)
+      setCreatedPropertyId(targetPropId)
 
-        // Insert initial verification review record
-        await supabase.from('verification_reviews').insert({
-          property_id: insertedProp.id,
-          status: 'evidence_submitted',
-          admin_notes: 'Evidence submitted by owner during listing creation wizard.',
-        })
-
-        // Insert document records if owner attached document names
-        if (formData.documentsUploaded && formData.documentsUploaded.length > 0) {
-          for (const docName of formData.documentsUploaded) {
-            const docType = docName.toLowerCase().includes('patta') 
-              ? 'patta' 
-              : docName.toLowerCase().includes('ec') 
-              ? 'ec' 
-              : 'sale_deed'
-
-            await supabase.from('property_documents').insert({
-              property_id: insertedProp.id,
-              owner_id: user.id,
-              document_type: docType,
-              document_url: `ownership-documents/${user.id}/${insertedProp.id}/${docName}`,
-              verification_status: 'pending',
+      // Upload actual property images to Supabase Storage bucket 'property-images'
+      if (imageFiles.length > 0 && targetPropId) {
+        setUploadStatusText(`Uploading ${imageFiles.length} photo(s) to public storage...`)
+        for (let i = 0; i < imageFiles.length; i++) {
+          const file = imageFiles[i]
+          const uploadRes = await uploadPropertyImage(file, user.id, targetPropId)
+          if (uploadRes.url) {
+            await supabase.from('property_images').insert({
+              property_id: targetPropId,
+              image_url: uploadRes.url,
+              is_primary: i === 0,
+              display_order: i,
             })
           }
         }
       }
+
+      // Upload actual ownership evidence documents to private bucket 'ownership-documents'
+      if (documentFiles.length > 0 && targetPropId) {
+        setUploadStatusText(`Uploading ${documentFiles.length} deed document(s) to private storage...`)
+        for (const file of documentFiles) {
+          const lowerName = file.name.toLowerCase()
+          const docType = lowerName.includes('patta') 
+            ? 'patta' 
+            : lowerName.includes('ec') 
+            ? 'ec' 
+            : lowerName.includes('tax')
+            ? 'tax_receipt'
+            : 'sale_deed'
+
+          const uploadRes = await uploadOwnershipDocument(file, user.id, targetPropId)
+          if (uploadRes.path) {
+            await supabase.from('property_documents').insert({
+              property_id: targetPropId,
+              owner_id: user.id,
+              document_type: docType,
+              document_url: uploadRes.path,
+              verification_status: 'pending',
+              notes: `Original file: ${file.name}`,
+            })
+          }
+        }
+      }
+
+      // Trigger automated ML duplicate check
+      let dupRiskScore = 0.0
+      let adminNote = 'Evidence submitted by owner during listing creation wizard.'
+      try {
+        setUploadStatusText('Running automated duplicate & fraud check...')
+        const dupRes = await fetch('/api/ml/check-duplicates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: targetPropId,
+            title: propertyRecord.title,
+            city: propertyRecord.city,
+            address: propertyRecord.address,
+            description: propertyRecord.description,
+            area_sqft: propertyRecord.area_sqft,
+            price: propertyRecord.price,
+          }),
+        })
+        if (dupRes.ok) {
+          const dupData = await dupRes.json()
+          dupRiskScore = dupData.similarity_score || 0.0
+          if (dupData.is_duplicate_suspected) {
+            adminNote = `[Automated Flag] High similarity (${Math.round(dupRiskScore * 100)}%) detected with existing listing.`
+          }
+        }
+      } catch {
+        // Fallback gracefully
+      }
+
+      // Insert verification review record
+      await supabase.from('verification_reviews').insert({
+        property_id: targetPropId,
+        status: 'evidence_submitted',
+        duplicate_risk_score: dupRiskScore,
+        admin_notes: adminNote,
+      })
+
+      // Send owner notification
+      await supabase.from('notifications').insert({
+        user_id: user.id,
+        title: 'Listing Submitted for Verification',
+        message: `Your property "${propertyRecord.title}" has been submitted and queued for verification.`,
+        link: `/property/${targetPropId}`,
+        type: 'info',
+      })
 
       setSubmitted(true)
     } catch (err: unknown) {
@@ -170,8 +318,10 @@ export default function CreateListingPage() {
       setSubmitError(msg)
     } finally {
       setIsSubmitting(false)
+      setUploadStatusText('')
     }
   }
+
 
   const availableAmenities = [
     'Power Backup',
@@ -555,6 +705,91 @@ export default function CreateListingPage() {
                         Price is open to reasonable negotiation for verified tenants / buyers
                       </label>
                     </div>
+
+                    {/* AI Fair Valuation Suggestion Box */}
+                    <div className="bg-[#0F2D4A] text-white p-5 rounded-2xl border border-slate-800 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-[#10B981]" />
+                          <h4 className="font-extrabold text-sm text-white">AI Fair Market Valuation Suggestion</h4>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={isCalculatingValuation}
+                          onClick={async () => {
+                            setIsCalculatingValuation(true)
+                            try {
+                              const res = await fetch('/api/ml/predict-rent', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  area_sqft: Number(formData.area_sqft) || 1200,
+                                  bedrooms: Number(formData.bedrooms) || 2,
+                                  bathrooms: Number(formData.bathrooms) || 2,
+                                  city: formData.city || 'Chennai',
+                                  category: formData.category,
+                                  transaction_type: formData.listing_type,
+                                  amenities_count: formData.amenities.length,
+                                }),
+                              })
+                              if (res.ok) {
+                                const data = await res.json()
+                                setAiValuation({
+                                  point: data.estimated_rent_point || Math.round((data.estimated_rent_min + data.estimated_rent_max) / 2),
+                                  min: data.estimated_rent_min,
+                                  max: data.estimated_rent_max,
+                                  confidence: data.confidence_score || 0.88,
+                                  factors: data.explanatory_factors || [],
+                                })
+                              }
+                            } catch (err) {
+                              console.error('Valuation error:', err)
+                            } finally {
+                              setIsCalculatingValuation(false)
+                            }
+                          }}
+                          className="font-bold text-xs"
+                        >
+                          {isCalculatingValuation ? 'Calculating...' : 'Calculate Fair Price'}
+                        </Button>
+                      </div>
+
+                      {aiValuation ? (
+                        <div className="space-y-3 pt-1">
+                          <div className="flex items-baseline justify-between bg-slate-800/80 p-3 rounded-xl border border-slate-700">
+                            <div>
+                              <span className="text-[11px] text-slate-300 block">Suggested Valuation Band:</span>
+                              <span className="text-xl font-extrabold text-[#10B981]">
+                                ₹ {aiValuation.min.toLocaleString('en-IN')} – ₹ {aiValuation.max.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="font-bold text-xs bg-white text-[#0F2D4A] hover:bg-slate-100"
+                              onClick={() => setFormData({ ...formData, price: String(aiValuation.point) })}
+                            >
+                              Apply ₹ {aiValuation.point.toLocaleString('en-IN')}
+                            </Button>
+                          </div>
+                          <ul className="text-[11px] text-slate-300 space-y-1">
+                            {aiValuation.factors.slice(0, 3).map((f, i) => (
+                              <li key={i} className="flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] inline-block shrink-0" />
+                                <span>{f}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-300">
+                          Click above to evaluate municipal location rates, sqft density, and BHK distribution to estimate an optimal asking price.
+                        </p>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -599,14 +834,16 @@ export default function CreateListingPage() {
                       label="Upload Property Photos (Exterior, Bedrooms, Living Room, Kitchen)"
                       accept=".jpg,.jpeg,.png,.webp"
                       multiple={true}
-                      helperText="High resolution photos (Max 10MB each). Clear photos improve tenant inquiry rate."
+                      helperText="High resolution photos (Max 10MB each). Files will be uploaded to Supabase public storage."
                       onFilesSelected={(files) => {
+                        setImageFiles((prev) => [...prev, ...files])
                         const names = files.map((f) => f.name)
                         setFormData((prev) => ({
                           ...prev,
                           imagesUploaded: [...prev.imagesUploaded, ...names],
                         }))
                       }}
+                      existingFiles={formData.imagesUploaded}
                     />
                   </div>
                 )}
@@ -620,10 +857,10 @@ export default function CreateListingPage() {
 
                     <div className="bg-emerald-50/70 border border-emerald-200 p-4 rounded-2xl text-xs space-y-2">
                       <div className="flex items-center gap-2 text-[#0F2D4A] font-bold">
-                        <ShieldCheck className="w-4 h-4 text-[#10B981]" /> PropNexa 5-Tier Verification Disclaimer
+                        <ShieldCheck className="w-4 h-4 text-[#10B981]" /> PropNexa 5-Tier Verification Pipeline
                       </div>
                       <p className="text-gray-600 leading-relaxed">
-                        Uploaded Patta certificates, Encumbrance Certificates (EC), and Sale Deeds will enter our admin moderation queue for OCR survey number cross-verification. Uploading documents does NOT automatically guarantee title approval.
+                        Uploaded Patta certificates, Encumbrance Certificates (EC), and Sale Deeds are uploaded to private encrypted storage buckets. Documents undergo automated OCR cross-referencing and admin queue review before publication.
                       </p>
                     </div>
 
@@ -633,12 +870,14 @@ export default function CreateListingPage() {
                       multiple={true}
                       helperText="Stored in private, encrypted Supabase Storage buckets under PostgreSQL Row-Level Security."
                       onFilesSelected={(files) => {
+                        setDocumentFiles((prev) => [...prev, ...files])
                         const names = files.map((f) => f.name)
                         setFormData((prev) => ({
                           ...prev,
                           documentsUploaded: [...prev.documentsUploaded, ...names],
                         }))
                       }}
+                      existingFiles={formData.documentsUploaded}
                     />
                   </div>
                 )}
@@ -678,12 +917,17 @@ export default function CreateListingPage() {
                           ))}
                         </div>
                       </div>
+
+                      <div className="pt-2 border-t border-gray-200 grid grid-cols-2 gap-2 text-[11px] text-gray-500">
+                        <div>Photos to upload: <span className="font-bold text-gray-700">{imageFiles.length || formData.imagesUploaded.length} file(s)</span></div>
+                        <div>Title deeds to upload: <span className="font-bold text-gray-700">{documentFiles.length || formData.documentsUploaded.length} file(s)</span></div>
+                      </div>
                     </div>
 
                     <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-start gap-2">
                       <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                       <span>
-                        Upon clicking &quot;Submit Property for Verification&quot;, your listing will be recorded in the PropNexa database under <strong>Stage 2: Evidence Submitted</strong> for administrative moderation.
+                        Upon clicking &quot;Submit Property for Verification&quot;, your listing and uploaded deeds will be recorded in the PropNexa database under <strong>Stage 2: Evidence Submitted</strong>.
                       </span>
                     </div>
 
@@ -713,8 +957,17 @@ export default function CreateListingPage() {
                         size="lg"
                         className="font-bold gap-2 shadow-md w-full sm:w-auto"
                       >
-                        <ShieldCheck className="w-5 h-5" /> 
-                        {isSubmitting ? 'Saving to Database...' : 'Submit Property for Verification'}
+                        {isSubmitting ? (
+                          <>
+                            <Loader2 className="w-5 h-5 animate-spin" />
+                            <span>{uploadStatusText || 'Saving to Database...'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck className="w-5 h-5" /> 
+                            <span>{editId ? 'Save & Update Property' : 'Submit Property for Verification'}</span>
+                          </>
+                        )}
                       </Button>
                     </div>
                   </div>
@@ -727,7 +980,7 @@ export default function CreateListingPage() {
                       type="button"
                       variant="outline"
                       onClick={handlePrev}
-                      disabled={currentStep === 1}
+                      disabled={currentStep === 1 || isSubmitting}
                       className="font-bold"
                     >
                       <ArrowLeft className="w-4 h-4 mr-1" /> Previous Step
@@ -737,6 +990,7 @@ export default function CreateListingPage() {
                       type="button"
                       variant="secondary"
                       onClick={handleNext}
+                      disabled={isSubmitting}
                       className="font-bold"
                     >
                       Next Step <ArrowRight className="w-4 h-4 ml-1" />
@@ -810,5 +1064,18 @@ export default function CreateListingPage() {
 
       <Footer />
     </div>
+  )
+}
+
+export default function CreateListingPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center bg-[#FAFCFB] text-xs text-gray-500 gap-2">
+        <Loader2 className="w-5 h-5 animate-spin text-[#10B981]" />
+        <span>Loading Wizard...</span>
+      </div>
+    }>
+      <CreateListingWizard />
+    </Suspense>
   )
 }

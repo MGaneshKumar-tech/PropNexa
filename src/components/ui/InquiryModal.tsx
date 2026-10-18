@@ -1,20 +1,23 @@
-'use client'
-
 import React, { useState } from 'react'
-import { X, Send, MessageSquare, CheckCircle2 } from 'lucide-react'
+import { X, Send, MessageSquare, CheckCircle2, Loader2, AlertCircle } from 'lucide-react'
 import { Button } from './Button'
 import { Input } from './Input'
 import { Badge } from './Badge'
+import { createClient } from '@/lib/supabase/client'
 
 interface InquiryModalProps {
   isOpen: boolean
   onClose: () => void
   propertyTitle: string
   ownerName: string
+  propertyId?: string
+  ownerId?: string
 }
 
-export function InquiryModal({ isOpen, onClose, propertyTitle, ownerName }: InquiryModalProps) {
+export function InquiryModal({ isOpen, onClose, propertyTitle, ownerName, propertyId, ownerId }: InquiryModalProps) {
   const [sent, setSent] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -25,13 +28,56 @@ export function InquiryModal({ isOpen, onClose, propertyTitle, ownerName }: Inqu
 
   if (!isOpen) return null
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setSent(true)
-    setTimeout(() => {
-      setSent(false)
-      onClose()
-    }, 2500)
+    setErrorMessage(null)
+    setIsSubmitting(true)
+
+    try {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+
+      // If user is logged in and valid propertyId exists, insert into database
+      if (user && propertyId && propertyId.length === 36) {
+        const recipient = ownerId || user.id
+        const fullMessage = formData.preferredDate 
+          ? `${formData.message} (Requested Visit Date: ${formData.preferredDate})`
+          : formData.message
+
+        const { error: inqErr } = await supabase.from('inquiries').insert({
+          property_id: propertyId,
+          sender_id: user.id,
+          recipient_id: recipient,
+          message: fullMessage,
+          contact_phone: formData.phone.trim(),
+          status: 'unread',
+        })
+
+        if (inqErr) throw inqErr
+
+        // Notify recipient
+        if (ownerId && ownerId !== user.id) {
+          await supabase.from('notifications').insert({
+            user_id: ownerId,
+            title: 'New Property Inquiry',
+            message: `${formData.name || 'An applicant'} sent an inquiry regarding "${propertyTitle}".`,
+            link: `/property/${propertyId}`,
+            type: 'inquiry',
+          })
+        }
+      }
+
+      setSent(true)
+      setTimeout(() => {
+        setSent(false)
+        onClose()
+      }, 2500)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to send inquiry'
+      setErrorMessage(msg)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (

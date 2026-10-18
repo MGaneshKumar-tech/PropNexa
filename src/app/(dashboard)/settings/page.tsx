@@ -1,10 +1,10 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { 
   User, 
-  ShieldCheck, 
   Lock, 
   Bell, 
   FileText, 
@@ -14,7 +14,8 @@ import {
   EyeOff, 
   CheckCircle2, 
   AlertCircle,
-  Save
+  Save,
+  Loader2
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -23,24 +24,31 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { FileUpload } from '@/components/ui/FileUpload'
+import { createClient } from '@/lib/supabase/client'
+import { uploadOwnershipDocument } from '@/lib/supabase/storage'
 
 export default function SettingsPage() {
+  const router = useRouter()
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'preferences' | 'vault' | 'danger'>('profile')
-  const [savedSuccess, setSavedSuccess] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+  const [savedSuccess, setSavedSuccess] = useState<string | null>(null)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [userId, setUserId] = useState<string | null>(null)
+
   const [showCurrentPassword, setShowCurrentPassword] = useState(false)
   const [showNewPassword, setShowNewPassword] = useState(false)
 
   // Profile Form State
   const [profile, setProfile] = useState({
-    fullName: 'R. Sundaram',
-    email: 'sundaram.nri@example.com',
-    phone: '+91 98401 23456',
-    role: 'Property Owner / NRI',
+    fullName: '',
+    email: '',
+    phone: '',
+    role: 'customer',
   })
 
   // Security Form State
   const [security, setSecurity] = useState({
-    currentPassword: '',
     newPassword: '',
     confirmPassword: '',
   })
@@ -53,10 +61,158 @@ export default function SettingsPage() {
     verificationNotifications: true,
   })
 
-  const handleSave = (e: React.FormEvent) => {
+  // Vault State
+  const [vaultFiles, setVaultFiles] = useState<string[]>([])
+
+  useEffect(() => {
+    async function loadUserProfile() {
+      try {
+        const supabase = createClient()
+        const { data: { user }, error: userError } = await supabase.auth.getUser()
+
+        if (userError || !user) {
+          router.push('/login?redirect=/settings')
+          return
+        }
+
+        setUserId(user.id)
+
+        // Query profile from database
+        const { data: prof, error: profError } = await supabase
+          .from('profiles')
+          .select('full_name, email, phone, role')
+          .eq('id', user.id)
+          .single()
+
+        if (prof) {
+          setProfile({
+            fullName: prof.full_name || '',
+            email: prof.email || user.email || '',
+            phone: prof.phone || '',
+            role: prof.role || 'customer',
+          })
+        } else {
+          setProfile({
+            fullName: user.user_metadata?.full_name || '',
+            email: user.email || '',
+            phone: user.user_metadata?.phone || '',
+            role: user.user_metadata?.role || 'customer',
+          })
+        }
+
+        // Fetch any existing ownership documents for vault
+        const { data: docs } = await supabase
+          .from('property_documents')
+          .select('document_type, document_url')
+          .eq('owner_id', user.id)
+
+        if (docs && docs.length > 0) {
+          setVaultFiles(docs.map((d) => `${d.document_type.toUpperCase()}: ${d.document_url.split('/').pop()}`))
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to load profile'
+        setErrorMessage(msg)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    loadUserProfile()
+  }, [router])
+
+  const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    setSavedSuccess(true)
-    setTimeout(() => setSavedSuccess(false), 3000)
+    setSavedSuccess(null)
+    setErrorMessage(null)
+    setIsSaving(true)
+
+    try {
+      if (!userId) throw new Error('Not authenticated')
+
+      const supabase = createClient()
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: profile.fullName.trim(),
+          phone: profile.phone.trim(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', userId)
+
+      if (error) throw error
+
+      setSavedSuccess('Profile updated successfully!')
+      setTimeout(() => setSavedSuccess(null), 4000)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update profile'
+      setErrorMessage(msg)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handlePasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavedSuccess(null)
+    setErrorMessage(null)
+
+    if (security.newPassword.length < 6) {
+      setErrorMessage('New password must be at least 6 characters long.')
+      return
+    }
+
+    if (security.newPassword !== security.confirmPassword) {
+      setErrorMessage('Passwords do not match.')
+      return
+    }
+
+    setIsSaving(true)
+
+    try {
+      const supabase = createClient()
+      const { error } = await supabase.auth.updateUser({
+        password: security.newPassword,
+      })
+
+      if (error) throw error
+
+      setSavedSuccess('Password updated successfully!')
+      setSecurity({ newPassword: '', confirmPassword: '' })
+      setTimeout(() => setSavedSuccess(null), 4000)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to change password'
+      setErrorMessage(msg)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleSignOut = async () => {
+    const supabase = createClient()
+    await supabase.auth.signOut()
+    router.push('/login')
+    router.refresh()
+  }
+
+  const handleVaultUpload = async (files: File[]) => {
+    if (!userId || files.length === 0) return
+    setSavedSuccess(null)
+    setErrorMessage(null)
+
+    try {
+      for (const file of files) {
+        const uploadRes = await uploadOwnershipDocument(file, userId, 'vault')
+        if (uploadRes.error) {
+          throw new Error(uploadRes.error)
+        }
+        setVaultFiles((prev) => [...prev, file.name])
+      }
+      setSavedSuccess(`Uploaded ${files.length} document(s) to encrypted vault!`)
+      setTimeout(() => setSavedSuccess(null), 4000)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Upload failed'
+      setErrorMessage(msg)
+    }
   }
 
   return (
@@ -72,14 +228,21 @@ export default function SettingsPage() {
           </Badge>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Profile & Account Settings</h1>
           <p className="text-xs sm:text-sm text-slate-300">
-            Manage your user profile, document vault, notification preferences, and security credentials.
+            Manage your verified user profile, document vault, notification preferences, and security credentials.
           </p>
         </div>
 
         {savedSuccess && (
           <div className="flex items-center gap-2 bg-emerald-50 text-[#0F2D4A] border border-emerald-200 p-4 rounded-2xl text-xs font-bold animate-in fade-in">
-            <CheckCircle2 className="w-5 h-5 text-[#10B981]" />
-            Settings saved successfully!
+            <CheckCircle2 className="w-5 h-5 text-[#10B981] shrink-0" />
+            <span>{savedSuccess}</span>
+          </div>
+        )}
+
+        {errorMessage && (
+          <div className="flex items-center gap-2 bg-rose-50 text-rose-700 border border-rose-200 p-4 rounded-2xl text-xs font-bold animate-in fade-in">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+            <span>{errorMessage}</span>
           </div>
         )}
 
@@ -164,66 +327,71 @@ export default function SettingsPage() {
                     <User className="w-5 h-5 text-[#10B981]" /> User Profile Details
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Update your public name, contact email, and primary user role.
+                    Update your public name, contact email, and verified user role.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                  <form onSubmit={handleSave} className="space-y-4">
-                    <div className="flex items-center gap-4 pb-4 border-b border-gray-100">
-                      <div className="w-16 h-16 rounded-full bg-[#0F2D4A] text-white font-extrabold flex items-center justify-center text-xl">
-                        RS
+                  {isLoading ? (
+                    <div className="flex items-center justify-center p-8 text-gray-400 gap-2 text-xs">
+                      <Loader2 className="w-5 h-5 animate-spin text-[#10B981]" />
+                      <span>Loading profile...</span>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleProfileSave} className="space-y-4">
+                      <div className="flex items-center gap-4 pb-4 border-b border-gray-100">
+                        <div className="w-16 h-16 rounded-full bg-[#0F2D4A] text-white font-extrabold flex items-center justify-center text-xl uppercase">
+                          {profile.fullName.slice(0, 2) || 'PN'}
+                        </div>
+                        <div>
+                          <Badge variant="mint" className="mb-1 uppercase tracking-wider">{profile.role}</Badge>
+                          <p className="text-xs text-gray-500">Authenticated via Supabase Auth</p>
+                        </div>
                       </div>
-                      <div>
-                        <Badge variant="mint" className="mb-1">{profile.role}</Badge>
-                        <p className="text-xs text-gray-500">Account verified via Supabase Auth</p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <Input
+                          label="Full Name"
+                          value={profile.fullName}
+                          onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
+                          required
+                        />
+                        <Input
+                          label="Email Address (Login ID)"
+                          type="email"
+                          value={profile.email}
+                          disabled
+                          className="bg-gray-50 cursor-not-allowed"
+                        />
                       </div>
-                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <Input
-                        label="Full Name"
-                        value={profile.fullName}
-                        onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
-                        required
-                      />
-                      <Input
-                        label="Email Address"
-                        type="email"
-                        value={profile.email}
-                        onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                        required
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <Input
-                        label="Phone Number"
-                        value={profile.phone}
-                        onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
-                        required
-                      />
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
-                          Active Role
-                        </label>
-                        <select
-                          value={profile.role}
-                          onChange={(e) => setProfile({ ...profile, role: e.target.value })}
-                          className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
-                        >
-                          <option value="Customer (Tenant/Buyer)">Customer (Tenant/Buyer)</option>
-                          <option value="Property Owner / NRI">Property Owner / NRI</option>
-                          <option value="Platform Administrator">Platform Administrator</option>
-                        </select>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <Input
+                          label="Phone Number"
+                          value={profile.phone}
+                          onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
+                          placeholder="+91 98401 23456"
+                        />
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                            Account Role
+                          </label>
+                          <input
+                            type="text"
+                            value={profile.role === 'owner' ? 'Property Owner / Landlord' : profile.role === 'admin' ? 'System Administrator' : 'Tenant / Buyer (Customer)'}
+                            disabled
+                            className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-semibold text-gray-600 cursor-not-allowed"
+                          />
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex justify-end pt-2">
-                      <Button type="submit" variant="primary" className="font-bold gap-1.5">
-                        <Save className="w-4 h-4" /> Save Profile Changes
-                      </Button>
-                    </div>
-                  </form>
+                      <div className="flex justify-end pt-2">
+                        <Button type="submit" variant="primary" disabled={isSaving} className="font-bold gap-1.5">
+                          {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                          Save Profile Changes
+                        </Button>
+                      </div>
+                    </form>
+                  )}
                 </CardContent>
               </Card>
             )}
@@ -236,36 +404,20 @@ export default function SettingsPage() {
                     <Lock className="w-5 h-5 text-[#10B981]" /> Account Security & Password
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Manage password security and active authentication sessions.
+                    Update your account password securely using Supabase Auth.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                  <form onSubmit={handleSave} className="space-y-4">
-                    <div className="relative">
-                      <Input
-                        label="Current Password"
-                        type={showCurrentPassword ? 'text' : 'password'}
-                        placeholder="••••••••"
-                        value={security.currentPassword}
-                        onChange={(e) => setSecurity({ ...security, currentPassword: e.target.value })}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                        className="absolute right-3 top-8 text-gray-400 hover:text-gray-600"
-                      >
-                        {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-
+                  <form onSubmit={handlePasswordUpdate} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="relative">
                         <Input
                           label="New Password"
                           type={showNewPassword ? 'text' : 'password'}
-                          placeholder="Minimum 8 characters"
+                          placeholder="Minimum 6 characters"
                           value={security.newPassword}
                           onChange={(e) => setSecurity({ ...security, newPassword: e.target.value })}
+                          required
                         />
                         <button
                           type="button"
@@ -282,11 +434,13 @@ export default function SettingsPage() {
                         placeholder="Re-enter new password"
                         value={security.confirmPassword}
                         onChange={(e) => setSecurity({ ...security, confirmPassword: e.target.value })}
+                        required
                       />
                     </div>
 
                     <div className="flex justify-end pt-2">
-                      <Button type="submit" variant="primary" className="font-bold gap-1.5">
+                      <Button type="submit" variant="primary" disabled={isSaving} className="font-bold gap-1.5">
+                        {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
                         Update Password
                       </Button>
                     </div>
@@ -313,7 +467,7 @@ export default function SettingsPage() {
                       type="checkbox"
                       checked={preferences.emailAlerts}
                       onChange={(e) => setPreferences({ ...preferences, emailAlerts: e.target.checked })}
-                      className="w-4 h-4 text-[#10B981] rounded"
+                      className="w-4 h-4 text-[#10B981] rounded accent-[#10B981]"
                     />
                   </div>
 
@@ -326,7 +480,20 @@ export default function SettingsPage() {
                       type="checkbox"
                       checked={preferences.verificationNotifications}
                       onChange={(e) => setPreferences({ ...preferences, verificationNotifications: e.target.checked })}
-                      className="w-4 h-4 text-[#10B981] rounded"
+                      className="w-4 h-4 text-[#10B981] rounded accent-[#10B981]"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-gray-200">
+                    <div>
+                      <span className="font-bold text-[#0F2D4A] block">Property Match Alerts</span>
+                      <span className="text-gray-500">Receive automated recommendations for verified listings matching your preferences.</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={preferences.propertyAlerts}
+                      onChange={(e) => setPreferences({ ...preferences, propertyAlerts: e.target.checked })}
+                      className="w-4 h-4 text-[#10B981] rounded accent-[#10B981]"
                     />
                   </div>
                 </CardContent>
@@ -341,15 +508,16 @@ export default function SettingsPage() {
                     <FileText className="w-5 h-5 text-[#10B981]" /> Private Encrypted Document Vault
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    View uploaded identity proofs, Patta deeds, and tax receipts.
+                    Upload and manage private title evidence, Aadhaar copies, Patta documents, and tax receipts.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <FileUpload
-                    label="Upload Additional Private Documents"
+                    label="Upload Private Documents to Supabase Storage"
                     accept=".pdf,.png,.jpg,.jpeg"
                     multiple={true}
-                    existingFiles={['Patta_Certificate_Adyar.pdf', 'Encumbrance_2026.pdf', 'Aadhaar_Verified.pdf']}
+                    onFilesSelected={handleVaultUpload}
+                    existingFiles={vaultFiles}
                   />
                 </CardContent>
               </Card>
@@ -367,13 +535,16 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between p-4 bg-white rounded-xl border border-rose-200">
                     <div>
                       <span className="font-bold text-gray-800 block">Sign Out of Account</span>
-                      <span className="text-gray-500">End active session across this browser.</span>
+                      <span className="text-gray-500">Terminate active session across this browser securely.</span>
                     </div>
-                    <Link href="/login">
-                      <Button variant="outline" className="font-bold text-rose-600 hover:bg-rose-50">
-                        <LogOut className="w-4 h-4 mr-1" /> Sign Out
-                      </Button>
-                    </Link>
+                    <Button 
+                      type="button" 
+                      variant="outline" 
+                      onClick={handleSignOut}
+                      className="font-bold text-rose-600 hover:bg-rose-50 border-rose-300"
+                    >
+                      <LogOut className="w-4 h-4 mr-1" /> Sign Out
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
@@ -389,3 +560,4 @@ export default function SettingsPage() {
     </div>
   )
 }
+

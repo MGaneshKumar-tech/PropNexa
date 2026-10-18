@@ -11,6 +11,10 @@ export interface UploadResult {
   error: string | null
 }
 
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg']
+const ALLOWED_DOC_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg']
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
+
 /**
  * Uploads a public property photo to the 'property-images' bucket
  */
@@ -20,6 +24,13 @@ export async function uploadPropertyImage(
   propertyId: string
 ): Promise<UploadResult> {
   try {
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      return { path: '', url: '', error: 'File size exceeds 10MB maximum limit.' }
+    }
+    if (file.type && !ALLOWED_IMAGE_TYPES.includes(file.type.toLowerCase())) {
+      return { path: '', url: '', error: 'Invalid image format. Allowed formats: JPG, PNG, WEBP.' }
+    }
+
     const supabase = createClient()
     const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_')
     const filePath = `${userId}/${propertyId}/${Date.now()}_${cleanFileName}`
@@ -59,6 +70,13 @@ export async function uploadOwnershipDocument(
   propertyId: string
 ): Promise<UploadResult> {
   try {
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      return { path: '', url: '', error: 'Document size exceeds 10MB maximum limit.' }
+    }
+    if (file.type && !ALLOWED_DOC_TYPES.includes(file.type.toLowerCase())) {
+      return { path: '', url: '', error: 'Invalid document format. Allowed formats: PDF, PNG, JPG.' }
+    }
+
     const supabase = createClient()
     const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_')
     const filePath = `${userId}/${propertyId}/${Date.now()}_${cleanFileName}`
@@ -94,6 +112,13 @@ export async function uploadTenantDocument(
   applicationId: string
 ): Promise<UploadResult> {
   try {
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      return { path: '', url: '', error: 'Document size exceeds 10MB maximum limit.' }
+    }
+    if (file.type && !ALLOWED_DOC_TYPES.includes(file.type.toLowerCase())) {
+      return { path: '', url: '', error: 'Invalid document format. Allowed formats: PDF, PNG, JPG.' }
+    }
+
     const supabase = createClient()
     const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_')
     const filePath = `${userId}/${applicationId}/${Date.now()}_${cleanFileName}`

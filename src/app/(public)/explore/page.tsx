@@ -25,7 +25,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { PropertyCardSkeleton } from '@/components/ui/Skeleton'
 import { createClient } from '@/lib/supabase/client'
 
-// Comprehensive sample dataset representing multi-category listings
+// Benchmark demonstration dataset isolated with clear labelling
 const DEMO_PROPERTIES: PropertyCompareItem[] = [
   {
     id: 'prop-1',
@@ -40,6 +40,7 @@ const DEMO_PROPERTIES: PropertyCompareItem[] = [
     city: 'Chennai',
     verification_stage: 'Approved & Listed',
     image_url: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
+    is_demo: true,
   },
   {
     id: 'prop-2',
@@ -54,6 +55,7 @@ const DEMO_PROPERTIES: PropertyCompareItem[] = [
     city: 'Bangalore',
     verification_stage: 'Approved & Listed',
     image_url: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
+    is_demo: true,
   },
   {
     id: 'prop-3',
@@ -68,6 +70,7 @@ const DEMO_PROPERTIES: PropertyCompareItem[] = [
     city: 'Coimbatore',
     verification_stage: 'Approved & Listed',
     image_url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80',
+    is_demo: true,
   },
   {
     id: 'prop-4',
@@ -82,6 +85,7 @@ const DEMO_PROPERTIES: PropertyCompareItem[] = [
     city: 'Chennai',
     verification_stage: 'Approved & Listed',
     image_url: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=800&q=80',
+    is_demo: true,
   },
   {
     id: 'prop-5',
@@ -96,6 +100,7 @@ const DEMO_PROPERTIES: PropertyCompareItem[] = [
     city: 'Hosur',
     verification_stage: 'Approved & Listed',
     image_url: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80',
+    is_demo: true,
   },
   {
     id: 'prop-6',
@@ -110,6 +115,7 @@ const DEMO_PROPERTIES: PropertyCompareItem[] = [
     city: 'Chennai',
     verification_stage: 'Approved & Listed',
     image_url: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
+    is_demo: true,
   },
 ]
 
@@ -124,6 +130,7 @@ function ExploreContent() {
   const [listingType, setListingType] = useState(initialType)
   const [city, setCity] = useState('')
   const [sortBy, setSortBy] = useState('newest')
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'live' | 'demo'>('all')
   
   // Interactive Favorites & Compare
   const [favorites, setFavorites] = useState<string[]>([])
@@ -132,36 +139,60 @@ function ExploreContent() {
   const [liveProperties, setLiveProperties] = useState<PropertyCompareItem[]>([])
 
   useEffect(() => {
-    async function loadLiveListings() {
+    async function loadLiveListingsAndUserData() {
       try {
         const supabase = createClient()
+        
+        // Fetch published properties with images
         const { data: props } = await supabase
           .from('properties')
-          .select('id, title, category, sub_category, listing_type, price, area_sqft, bedrooms, bathrooms, city, verification_stage, status')
+          .select('id, title, category, sub_category, listing_type, price, area_sqft, bedrooms, bathrooms, city, verification_stage, status, property_images(image_url, is_primary, display_order)')
           .eq('status', 'published')
+          .order('created_at', { ascending: false })
 
         if (props && props.length > 0) {
-          const formatted: PropertyCompareItem[] = props.map((p) => ({
-            id: p.id,
-            title: p.title,
-            category: p.category,
-            sub_category: p.sub_category,
-            listing_type: p.listing_type,
-            price: Number(p.price),
-            area_sqft: p.area_sqft,
-            bedrooms: p.bedrooms,
-            bathrooms: p.bathrooms,
-            city: p.city,
-            verification_stage: p.verification_stage === 'approved' ? 'Approved & Listed' : 'Evidence Submitted',
-            image_url: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
-          }))
+          const formatted: PropertyCompareItem[] = props.map((p) => {
+            const imgList = (p.property_images as Array<{ image_url: string; is_primary?: boolean; display_order?: number }>) || []
+            const primaryImg = imgList.length > 0
+              ? (imgList.find((img) => img.is_primary)?.image_url || imgList[0]?.image_url)
+              : 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80'
+
+            return {
+              id: p.id,
+              title: p.title,
+              category: p.category,
+              sub_category: p.sub_category,
+              listing_type: p.listing_type,
+              price: Number(p.price),
+              area_sqft: p.area_sqft,
+              bedrooms: p.bedrooms,
+              bathrooms: p.bathrooms,
+              city: p.city,
+              verification_stage: p.verification_stage === 'approved' ? 'Approved & Listed' : 'Evidence Submitted',
+              image_url: primaryImg,
+              is_demo: false,
+            }
+          })
           setLiveProperties(formatted)
         }
-      } catch {
-        // Fallback cleanly to benchmark properties
+
+        // Fetch user favorites
+        const { data: { user } } = await supabase.auth.getUser()
+        if (user) {
+          const { data: saved } = await supabase
+            .from('saved_properties')
+            .select('property_id')
+            .eq('user_id', user.id)
+
+          if (saved && saved.length > 0) {
+            setFavorites(saved.map((s) => s.property_id))
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load marketplace properties:', err)
       }
     }
-    loadLiveListings()
+    loadLiveListingsAndUserData()
   }, [])
 
   useEffect(() => {
@@ -173,10 +204,25 @@ function ExploreContent() {
     return () => clearTimeout(t)
   }, [initialCategory, initialType, initialQuery])
 
-  const toggleFavorite = (id: string) => {
+  const toggleFavorite = async (id: string) => {
+    const isFav = favorites.includes(id)
     setFavorites((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      isFav ? prev.filter((item) => item !== id) : [...prev, id]
     )
+
+    try {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      if (user && id && id.length === 36) {
+        if (!isFav) {
+          await supabase.from('saved_properties').insert({ user_id: user.id, property_id: id })
+        } else {
+          await supabase.from('saved_properties').delete().eq('user_id', user.id).eq('property_id', id)
+        }
+      }
+    } catch (err) {
+      console.error('Failed to toggle favorite in database:', err)
+    }
   }
 
   const toggleCompare = (item: PropertyCompareItem) => {
@@ -197,11 +243,15 @@ function ExploreContent() {
     setListingType('')
     setCity('')
     setSortBy('newest')
+    setSourceFilter('all')
   }
 
   const allAvailableProperties = useMemo(() => {
+    if (sourceFilter === 'live') return liveProperties
+    if (sourceFilter === 'demo') return DEMO_PROPERTIES
+    // Prioritize real live listings first, followed by isolated demo listings
     return [...liveProperties, ...DEMO_PROPERTIES]
-  }, [liveProperties])
+  }, [liveProperties, sourceFilter])
 
   const filteredProperties = useMemo(() => {
     return allAvailableProperties.filter((item) => {
@@ -319,10 +369,42 @@ function ExploreContent() {
 
         </div>
 
-        {/* Result Stats & Reset */}
-        <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs text-gray-500 font-semibold">
-          <span>Showing {filteredProperties.length} verified listings</span>
-          {(keyword || category || listingType || city) && (
+        {/* Result Stats & Source Isolation Controls */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-gray-100 text-xs text-gray-500 font-semibold">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span>Showing {filteredProperties.length} listings</span>
+            <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg text-[11px]">
+              <button
+                type="button"
+                onClick={() => setSourceFilter('all')}
+                className={`px-2.5 py-1 rounded-md transition-all font-bold ${
+                  sourceFilter === 'all' ? 'bg-white text-[#0F2D4A] shadow-xs' : 'text-gray-500 hover:text-gray-900'
+                }`}
+              >
+                All Listings ({liveProperties.length + DEMO_PROPERTIES.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceFilter('live')}
+                className={`px-2.5 py-1 rounded-md transition-all font-bold ${
+                  sourceFilter === 'live' ? 'bg-white text-[#10B981] shadow-xs' : 'text-gray-500 hover:text-gray-900'
+                }`}
+              >
+                Live Verified ({liveProperties.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceFilter('demo')}
+                className={`px-2.5 py-1 rounded-md transition-all font-bold ${
+                  sourceFilter === 'demo' ? 'bg-white text-amber-700 shadow-xs' : 'text-gray-500 hover:text-gray-900'
+                }`}
+              >
+                Benchmark Demos ({DEMO_PROPERTIES.length})
+              </button>
+            </div>
+          </div>
+
+          {(keyword || category || listingType || city || sourceFilter !== 'all') && (
             <button
               onClick={resetFilters}
               className="text-[#10B981] hover:underline flex items-center gap-1 font-bold cursor-pointer"

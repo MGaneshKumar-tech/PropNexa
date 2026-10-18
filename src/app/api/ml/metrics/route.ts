@@ -8,8 +8,8 @@ export async function GET() {
 
     // Try fetching live from python service
     try {
-      const rentRes = await fetch(`${mlServerUrl}/metrics/rent`)
-      const maintRes = await fetch(`${mlServerUrl}/metrics/maintenance`)
+      const rentRes = await fetch(`${mlServerUrl}/metrics/rent`, { signal: AbortSignal.timeout(3500) })
+      const maintRes = await fetch(`${mlServerUrl}/metrics/maintenance`, { signal: AbortSignal.timeout(3500) })
       if (rentRes.ok && maintRes.ok) {
         const rentMetrics = await rentRes.json()
         const maintMetrics = await maintRes.json()

@@ -25,17 +25,17 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { FileUpload } from '@/components/ui/FileUpload'
-
 import { createClient } from '@/lib/supabase/client'
+import { uploadTenantDocument } from '@/lib/supabase/storage'
 
 export default function PropertyApplicationPage() {
   const params = useParams()
   const propertyId = (params?.id as string) || 'prop-1'
 
   const [isOwnerRestricted, setIsOwnerRestricted] = useState(false)
-
-  // Demo property context fallback
-  const property = {
+  const [activeWorkflow, setActiveWorkflow] = useState<'rent' | 'lease' | 'sale'>('rent')
+  const [submitted, setSubmitted] = useState(false)
+  const [property, setProperty] = useState({
     id: propertyId,
     title: 'Modern 3BHK Apartment with Sea View',
     category: 'Residential',
@@ -43,38 +43,80 @@ export default function PropertyApplicationPage() {
     price: 45000,
     address: 'Adyar, Chennai, Tamil Nadu',
     image_url: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
-    owner_name: 'Dr. R. Sundaram (NRI Landlord)',
-    owner_id: 'owner-user-id',
-  }
+    owner_name: 'Verified Landlord',
+    owner_id: '',
+  })
 
   React.useEffect(() => {
-    async function checkOwnerAccess() {
+    async function loadPropertyAndCheckAccess() {
       try {
         const supabase = createClient()
         const { data: { user } } = await supabase.auth.getUser()
-        if (user) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .single()
 
-          const role = profile?.role || user.user_metadata?.role || 'customer'
+        // Fetch live property details if valid UUID
+        if (propertyId && propertyId.length === 36 && propertyId.includes('-')) {
+          const { data: liveProp } = await supabase
+            .from('properties')
+            .select('id, title, category, listing_type, price, address, city, owner_id, profiles:owner_id(full_name)')
+            .eq('id', propertyId)
+            .maybeSingle()
 
-          // Restrict if user is logged in as owner of this property
-          if (role === 'owner' || (property.owner_id && property.owner_id === user.id)) {
-            setIsOwnerRestricted(true)
+          if (liveProp) {
+            const { data: propImgs } = await supabase
+              .from('property_images')
+              .select('image_url')
+              .eq('property_id', propertyId)
+              .order('display_order', { ascending: true })
+              .limit(1)
+
+            const liveTitle = liveProp.title
+            const profilesData = liveProp.profiles as unknown as { full_name?: string } | Array<{ full_name?: string }> | null
+            const liveOwner = Array.isArray(profilesData)
+              ? profilesData[0]?.full_name || 'Verified Landlord'
+              : profilesData?.full_name || 'Verified Landlord'
+            const liveImg = propImgs?.[0]?.image_url || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80'
+
+            setProperty({
+              id: liveProp.id,
+              title: liveTitle,
+              category: liveProp.category,
+              listing_type: liveProp.listing_type,
+              price: Number(liveProp.price),
+              address: `${liveProp.address}, ${liveProp.city}`,
+              image_url: liveImg,
+              owner_name: liveOwner,
+              owner_id: liveProp.owner_id,
+            })
+
+            if (liveProp.listing_type === 'sale') setActiveWorkflow('sale')
+            else if (liveProp.listing_type === 'lease') setActiveWorkflow('lease')
+            else setActiveWorkflow('rent')
           }
+        }
+
+        let currentOwnerId = property.owner_id
+        if (propertyId && propertyId.length === 36 && propertyId.includes('-')) {
+          const { data: checkProp } = await supabase
+            .from('properties')
+            .select('owner_id')
+            .eq('id', propertyId)
+            .maybeSingle()
+          if (checkProp?.owner_id) {
+            currentOwnerId = checkProp.owner_id
+          }
+        }
+
+        if (user && currentOwnerId && user.id === currentOwnerId) {
+          setIsOwnerRestricted(true)
+        } else {
+          setIsOwnerRestricted(false)
         }
       } catch {
         // Fallback
       }
     }
-    checkOwnerAccess()
-  }, [propertyId])
-
-  const [activeWorkflow, setActiveWorkflow] = useState<'rent' | 'lease' | 'sale'>('rent')
-  const [submitted, setSubmitted] = useState(false)
+    loadPropertyAndCheckAccess()
+  }, [propertyId, property.owner_id])
 
   // Rent Form State
   const [rentForm, setRentForm] = useState({
@@ -114,6 +156,8 @@ export default function PropertyApplicationPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submittedAppId, setSubmittedAppId] = useState<string | null>(null)
+  const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
+  const [evaluatedScore, setEvaluatedScore] = useState<number | null>(null)
 
   // Advisory calculation for rent-to-income ratio
   const monthlyRent = property.price
@@ -146,9 +190,56 @@ export default function PropertyApplicationPage() {
       }
 
       if (targetPropertyId) {
+        // Enforce anti-self-application check
+        const { data: propCheck } = await supabase
+          .from('properties')
+          .select('owner_id')
+          .eq('id', targetPropertyId)
+          .maybeSingle()
+
+        if (propCheck?.owner_id && propCheck.owner_id === user.id) {
+          setSubmitError('Security Policy: You are registered as the owner of this property. Property owners cannot submit applications to their own listings.')
+          setIsSubmitting(false)
+          return
+        }
+
         const applicationType = activeWorkflow === 'sale' ? 'sale_buyer' : activeWorkflow
         const proposedPrice = property.price || 45000
 
+        // Server-Side ML Suitability Assessment Call
+        let suitabilityScore = 80.0
+        let mlSummary: Record<string, unknown> = {}
+
+        try {
+          const evalRes = await fetch('/api/ml/application-suitability', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              monthly_income: incomeNum,
+              proposed_price: proposedPrice,
+              tenure_months: activeWorkflow === 'rent' ? 11 : activeWorkflow === 'lease' ? 36 : 12,
+              employment_type: rentForm.employmentStatus,
+            }),
+          })
+          if (evalRes.ok) {
+            const evalData = await evalRes.json()
+            suitabilityScore = evalData.suitability_score ?? 80.0
+            mlSummary = evalData
+          }
+        } catch {
+          // Transparent deterministic fallback evaluating rent-to-income ratio
+          const rentRatio = incomeNum > 0 ? (proposedPrice / incomeNum) * 100 : 35
+          suitabilityScore = rentRatio <= 30 ? 95 : rentRatio <= 40 ? 80 : rentRatio <= 50 ? 65 : 45
+          mlSummary = {
+            rent_to_income_ratio_percent: Math.round(rentRatio * 10) / 10,
+            evaluated_workflow: activeWorkflow,
+            advisory_factors: ['Assessed strictly on objective financial ratio', 'Compliant with non-discrimination standards'],
+          }
+        }
+
+        setEvaluatedScore(suitabilityScore)
+
+        // Insert into Supabase Applications table
         const { data: newApp, error: appErr } = await supabase
           .from('applications')
           .insert({
@@ -162,12 +253,8 @@ export default function PropertyApplicationPage() {
             intended_use: activeWorkflow === 'lease' ? leaseForm.intendedUse : 'Residential Living',
             financing_mode: activeWorkflow === 'sale' ? saleForm.financingMode : null,
             notes: activeWorkflow === 'rent' ? rentForm.notes : activeWorkflow === 'lease' ? leaseForm.notes : saleForm.notes,
-            ml_suitability_score: parseFloat(rentToIncomeRatio) <= 40 ? 88.0 : 62.0,
-            ml_analysis_summary: {
-              rent_to_income_ratio: parseFloat(rentToIncomeRatio),
-              evaluated_workflow: activeWorkflow,
-              advisory_factors: ['Assessed strictly on objective financial ratio', 'Compliant with non-discrimination standards'],
-            },
+            ml_suitability_score: suitabilityScore,
+            ml_analysis_summary: mlSummary,
           })
           .select('id')
           .single()
@@ -178,6 +265,32 @@ export default function PropertyApplicationPage() {
 
         if (newApp) {
           setSubmittedAppId(newApp.id)
+
+          // Upload sensitive applicant evidence to private 'tenant-documents' bucket
+          if (uploadedFiles.length > 0) {
+            for (const file of uploadedFiles) {
+              const uploadRes = await uploadTenantDocument(file, user.id, newApp.id)
+              if (uploadRes.path) {
+                await supabase.from('application_documents').insert({
+                  application_id: newApp.id,
+                  applicant_id: user.id,
+                  document_type: activeWorkflow === 'rent' ? 'income_proof' : activeWorkflow === 'lease' ? 'business_proof' : 'other',
+                  document_url: uploadRes.path,
+                })
+              }
+            }
+          }
+
+          // Notify property owner of incoming application
+          if (property.owner_id && property.owner_id !== user.id) {
+            await supabase.from('notifications').insert({
+              user_id: property.owner_id,
+              title: 'New Application Received',
+              message: `A new ${applicationType} application was submitted for "${property.title}".`,
+              type: 'info',
+              link: '/owner',
+            })
+          }
         }
       }
 
@@ -399,6 +512,7 @@ export default function PropertyApplicationPage() {
                       accept=".pdf,.png,.jpg,.jpeg"
                       multiple={true}
                       helperText="Stored in private, encrypted Supabase Storage buckets."
+                      onFilesSelected={(files) => setUploadedFiles((prev) => [...prev, ...files])}
                     />
 
                     <div>
@@ -457,6 +571,7 @@ export default function PropertyApplicationPage() {
                       label="Upload Business Registration Proof & Financial Statements"
                       accept=".pdf,.png,.jpg,.jpeg"
                       multiple={true}
+                      onFilesSelected={(files) => setUploadedFiles((prev) => [...prev, ...files])}
                     />
 
                     <Button type="submit" variant="primary" size="lg" className="w-full font-bold">
@@ -510,6 +625,7 @@ export default function PropertyApplicationPage() {
                       label="Upload Home Loan Sanction Letter / Proof of Funds"
                       accept=".pdf,.png,.jpg,.jpeg"
                       multiple={true}
+                      onFilesSelected={(files) => setUploadedFiles((prev) => [...prev, ...files])}
                     />
 
                     <Button type="submit" variant="primary" size="lg" className="w-full font-bold">
@@ -545,7 +661,9 @@ export default function PropertyApplicationPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-500">Rent-to-Income Advisory:</span>
-                <span className="font-bold text-[#10B981]">{rentToIncomeRatio}% (Advisory signal generated)</span>
+                <span className="font-bold text-[#10B981]">
+                  {rentToIncomeRatio}% (Assessed Score: {evaluatedScore ?? 85}/100)
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-500">Current Status:</span>

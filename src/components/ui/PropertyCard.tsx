@@ -24,6 +24,7 @@ export interface PropertyItem {
   verification_stage?: string
   image_url?: string
   is_favorite?: boolean
+  is_demo?: boolean
 }
 
 interface PropertyCardProps {
@@ -92,10 +93,16 @@ export function PropertyCard({
 
         {/* Badges Overlay */}
         <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-10">
-          <Badge variant="mint" className="gap-1 shadow-xs backdrop-blur-md bg-white/90">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" />
-            Verified
-          </Badge>
+          {property.is_demo ? (
+            <span className="bg-amber-500/90 backdrop-blur-md text-white px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider">
+              Benchmark Demo
+            </span>
+          ) : (
+            <Badge variant="mint" className="gap-1 shadow-xs backdrop-blur-md bg-white/90">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" />
+              Verified
+            </Badge>
+          )}
           <span className="bg-[#0F2D4A]/80 backdrop-blur-md text-white px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider">
             {property.listing_type}
           </span>

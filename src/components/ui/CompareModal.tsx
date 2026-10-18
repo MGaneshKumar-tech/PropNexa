@@ -19,6 +19,7 @@ export interface PropertyCompareItem {
   city: string
   verification_stage?: string
   image_url?: string
+  is_demo?: boolean
 }
 
 interface CompareModalProps {

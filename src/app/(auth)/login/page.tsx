@@ -67,8 +67,7 @@ function LoginForm() {
           .select('role')
           .eq('id', authData.user.id)
           .single()
-
-        const userRole = profile?.role || authData.user.user_metadata?.role || role
+        const userRole = profile?.role || authData.user.user_metadata?.role || 'customer'
 
         router.refresh()
 
