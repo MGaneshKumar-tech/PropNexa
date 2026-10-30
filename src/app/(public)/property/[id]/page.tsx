@@ -1,37 +1,34 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { 
-  Building2, 
-  MapPin, 
-  ShieldCheck, 
-  CheckCircle2, 
-  FileText, 
-  Bed, 
-  Bath, 
-  Maximize, 
-  Sparkles, 
-  MessageSquare, 
-  FileCheck2,
-  Calendar,
-  Lock,
+import {
+  Building2,
+  MapPin,
+  ShieldCheck,
+  CheckCircle2,
+  FileText,
+  Bed,
+  Bath,
+  Maximize,
+  Sparkles,
+  MessageSquare,
   Heart,
-  Layers,
   ArrowLeft,
   X,
   Info,
   UserCheck,
-  Award,
-  AlertTriangle
+  AlertTriangle,
+  CalendarCheck,
+  DollarSign
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
-import { InquiryModal } from '@/components/ui/InquiryModal'
+import { PropertyChatModal } from '@/components/ui/PropertyChatModal'
 import { createClient } from '@/lib/supabase/client'
 import type { User } from '@supabase/supabase-js'
 
@@ -47,6 +44,7 @@ export interface PropertyDetailItem {
   bedrooms: number
   bathrooms: number
   city: string
+  locality?: string
   state: string
   pincode: string
   address: string
@@ -55,8 +53,6 @@ export interface PropertyDetailItem {
   owner_name: string
   owner_id?: string
   amenities: string[]
-  estimated_rent_min?: number
-  estimated_rent_max?: number
   images: string[]
 }
 
@@ -72,105 +68,60 @@ export default function PropertyDetailPage() {
   const [userRole, setUserRole] = useState<'customer' | 'owner' | 'admin' | null>(null)
   const [isOwnerOfProperty, setIsOwnerOfProperty] = useState(false)
 
-  // Suspicious listing reporting state
+  // Visit Booking Modal State
+  const [isVisitModalOpen, setIsVisitModalOpen] = useState(false)
+  const [visitDate, setVisitDate] = useState('')
+  const [visitStartTime, setVisitStartTime] = useState('10:00')
+  const [visitEndTime, setVisitEndTime] = useState('11:00')
+  const [visitNotes, setVisitNotes] = useState('')
+  const [isSubmittingVisit, setIsSubmittingVisit] = useState(false)
+  const [visitResultMsg, setVisitResultMsg] = useState<{ success: boolean; message: string } | null>(null)
+
+  // Make an Offer Modal State
+  const [isOfferModalOpen, setIsOfferModalOpen] = useState(false)
+  const [offerAmount, setOfferAmount] = useState('')
+  const [offerNotes, setOfferNotes] = useState('')
+  const [isSubmittingOffer, setIsSubmittingOffer] = useState(false)
+  const [offerResultMsg, setOfferResultMsg] = useState<{ success: boolean; message: string } | null>(null)
+
+  // Report Listing State
   const [isReportModalOpen, setIsReportModalOpen] = useState(false)
-  const [reportReason, setReportReason] = useState('fake_listing')
+  const [reportReason, setReportReason] = useState('incorrect_info')
   const [reportDetails, setReportDetails] = useState('')
   const [reportSuccess, setReportSuccess] = useState(false)
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
 
-  // Demo dataset repository
-  const propertiesData: Record<string, PropertyDetailItem> = {
-    'prop-1': {
-      id: 'prop-1',
-      title: 'Modern 3BHK Apartment with Sea View',
-      category: 'Residential',
-      sub_category: 'Apartment',
-      listing_type: 'rent',
-      price: 45000,
-      security_deposit: 150000,
-      area_sqft: 1850,
-      bedrooms: 3,
-      bathrooms: 3,
-      city: 'Chennai',
-      state: 'Tamil Nadu',
-      pincode: '600020',
-      address: 'Gandhi Nagar, Adyar, Chennai, Tamil Nadu',
-      description: 'Beautifully designed 3 BHK luxury apartment located in the prime locality of Adyar, Chennai. Features sea views, 24/7 power backup, covered car parking, and modular kitchen fittings.',
-      verification_stage: 'Approved & Listed',
-      owner_name: 'Dr. R. Sundaram (NRI Landlord)',
-      amenities: ['Power Backup', 'Covered Car Parking', 'Security Guard', 'Modular Kitchen', 'Sea View Balcony', 'Elevator'],
-      estimated_rent_min: 42000,
-      estimated_rent_max: 47500,
-      images: [
-        'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
-        'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80',
-      ],
-    },
-    'prop-2': {
-      id: 'prop-2',
-      title: 'Prime Commercial Office Space in Tech Hub',
-      category: 'Commercial',
-      sub_category: 'Office Space',
-      listing_type: 'lease',
-      price: 120000,
-      security_deposit: 600000,
-      area_sqft: 3400,
-      bedrooms: 0,
-      bathrooms: 2,
-      city: 'Bangalore',
-      state: 'Karnataka',
-      pincode: '560038',
-      address: '100 Feet Road, Indiranagar, Bangalore, Karnataka',
-      description: 'Fully furnished commercial office space ready for immediate tech startup/corporate deployment. Features high-speed fiber internet, server room, and 100% DG power backup.',
-      verification_stage: 'Approved & Listed',
-      owner_name: 'M. K. Sharma (Commercial Property Owner)',
-      amenities: ['Centralized AC', '100% DG Power Backup', 'Covered Parking', 'High-Speed Fiber', '24/7 Security'],
-      estimated_rent_min: 110000,
-      estimated_rent_max: 125000,
-      images: [
-        'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80',
-        'https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=800&q=80',
-      ],
-    },
-    'prop-3': {
-      id: 'prop-3',
-      title: 'Gated Villa Plot with Clear Patta Title',
-      category: 'Land',
-      sub_category: 'Plot',
-      listing_type: 'sale',
-      price: 6500000,
-      security_deposit: 0,
-      area_sqft: 2400,
-      bedrooms: 0,
-      bathrooms: 0,
-      city: 'Coimbatore',
-      state: 'Tamil Nadu',
-      pincode: '641004',
-      address: 'Avinashi Road, Peelamedu, Coimbatore',
-      description: 'DTCP-approved gated community plot with individual Patta. Ready for immediate villa construction with blacktop roads and underground drainage.',
-      verification_stage: 'Approved & Listed',
-      owner_name: 'K. V. Ramanathan (Plot Developer)',
-      amenities: ['DTCP Approved', 'Blacktop Road', 'Underground Drainage', 'Street Lights', 'Gated Entrance'],
-      estimated_rent_min: 6200000,
-      estimated_rent_max: 6800000,
-      images: [
-        'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80',
-      ],
-    }
-  }
+  const [property, setProperty] = useState<PropertyDetailItem>({
+    id: propertyId,
+    title: 'Modern 3BHK Apartment with Sea View',
+    category: 'Residential',
+    sub_category: 'Apartment',
+    listing_type: 'rent',
+    price: 45000,
+    security_deposit: 150000,
+    area_sqft: 1850,
+    bedrooms: 3,
+    bathrooms: 3,
+    city: 'Chennai',
+    locality: 'Adyar',
+    state: 'Tamil Nadu',
+    pincode: '600020',
+    address: 'Gandhi Nagar, Adyar, Chennai, Tamil Nadu',
+    description: 'Beautifully designed 3 BHK apartment in Adyar, Chennai with sea views, power backup, covered car parking, and modular kitchen fittings.',
+    verification_stage: 'Owner-submitted listing',
+    owner_name: 'Dr. R. Sundaram (Owner)',
+    amenities: ['Power Backup', 'Covered Car Parking', 'Security Guard', 'Modular Kitchen', 'Sea View Balcony', 'Elevator'],
+    images: [
+      'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
+    ],
+  })
 
-  const [property, setProperty] = useState<PropertyDetailItem>(
-    propertiesData[propertyId] || propertiesData['prop-1']
-  )
-
-  React.useEffect(() => {
+  useEffect(() => {
     async function loadPropertyAndUser() {
       try {
         const supabase = createClient()
         const { data: { user } } = await supabase.auth.getUser()
-        let resolvedRole: 'customer' | 'owner' | 'admin' = 'customer'
 
         if (user) {
           setCurrentUser(user)
@@ -180,13 +131,11 @@ export default function PropertyDetailPage() {
             .eq('id', user.id)
             .single()
 
-          resolvedRole = profile?.role || user.user_metadata?.role || 'customer'
+          const resolvedRole = (profile?.role as 'customer' | 'owner' | 'admin') || 'customer'
           setUserRole(resolvedRole)
         }
 
-        let resolvedOwnerId: string | undefined = property?.owner_id
-
-        // Live Supabase lookup if propertyId is a real UUID
+        // Live Supabase lookup if propertyId is a valid UUID
         if (propertyId && propertyId.length === 36 && propertyId.includes('-')) {
           const { data: liveProp } = await supabase
             .from('properties')
@@ -195,8 +144,12 @@ export default function PropertyDetailPage() {
             .maybeSingle()
 
           if (liveProp) {
-            resolvedOwnerId = liveProp.owner_id
-            // Fetch real property images
+            // Check if current user is the owner
+            if (user && liveProp.owner_id === user.id) {
+              setIsOwnerOfProperty(true)
+            }
+
+            // Fetch property images
             const { data: propImgs } = await supabase
               .from('property_images')
               .select('image_url')
@@ -204,7 +157,7 @@ export default function PropertyDetailPage() {
               .order('display_order', { ascending: true })
 
             const realImages = (propImgs && propImgs.length > 0)
-              ? propImgs.map((img) => img.image_url)
+              ? propImgs.map((img: any) => img.image_url)
               : [
                   'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
                   'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
@@ -219,20 +172,25 @@ export default function PropertyDetailPage() {
               price: Number(liveProp.price),
               security_deposit: Number(liveProp.security_deposit || 0),
               area_sqft: liveProp.area_sqft,
-              bedrooms: liveProp.bedrooms,
-              bathrooms: liveProp.bathrooms,
+              bedrooms: liveProp.bedrooms || 0,
+              bathrooms: liveProp.bathrooms || 0,
               city: liveProp.city,
+              locality: liveProp.locality || '',
               state: liveProp.state,
               pincode: liveProp.pincode,
               address: liveProp.address,
               description: liveProp.description,
-              verification_stage: liveProp.verification_stage === 'approved' ? 'Approved & Listed' : 'Evidence Submitted',
-              owner_name: liveProp.profiles?.full_name || 'Verified Property Owner',
+              verification_stage: 'Owner-submitted listing',
+              owner_name: liveProp.profiles?.full_name || 'Property Owner',
               owner_id: liveProp.owner_id,
               amenities: Array.isArray(liveProp.amenities) ? liveProp.amenities : ['Power Backup', 'Security Guard'],
-              estimated_rent_min: Number(liveProp.estimated_rent_min || Math.round(Number(liveProp.price) * 0.94)),
-              estimated_rent_max: Number(liveProp.estimated_rent_max || Math.round(Number(liveProp.price) * 1.06)),
               images: realImages,
+            })
+
+            // Record property view in database
+            await supabase.from('property_views').insert({
+              property_id: liveProp.id,
+              viewer_id: user?.id || null,
             })
           }
 
@@ -247,15 +205,8 @@ export default function PropertyDetailPage() {
             if (fav) setIsFavorite(true)
           }
         }
-
-        // Strictly verify that current authenticated user is the legitimate owner of THIS listing
-        if (user && resolvedOwnerId && user.id === resolvedOwnerId) {
-          setIsOwnerOfProperty(true)
-        } else {
-          setIsOwnerOfProperty(false)
-        }
-      } catch {
-        // Fallback gracefully to demo record
+      } catch (err) {
+        console.error('Failed to load property details:', err)
       }
     }
     loadPropertyAndUser()
@@ -267,11 +218,11 @@ export default function PropertyDetailPage() {
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
-      if (user && propertyId && propertyId.length === 36) {
+      if (user && property.id.length === 36) {
         if (nextFav) {
-          await supabase.from('saved_properties').insert({ user_id: user.id, property_id: propertyId })
+          await supabase.from('saved_properties').insert({ user_id: user.id, property_id: property.id })
         } else {
-          await supabase.from('saved_properties').delete().eq('user_id', user.id).eq('property_id', propertyId)
+          await supabase.from('saved_properties').delete().eq('user_id', user.id).eq('property_id', property.id)
         }
       }
     } catch (err) {
@@ -279,51 +230,120 @@ export default function PropertyDetailPage() {
     }
   }
 
-  const handleReportListing = async (e: React.FormEvent) => {
+  // Visit Booking Submit with Interval Overlap Detection
+  const handleBookVisit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setIsSubmittingReport(true)
-    try {
-      const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
+    if (!currentUser) {
+      window.location.href = `/login?redirect=/property/${property.id}`
+      return
+    }
 
-      // Log moderation audit report
-      await supabase.from('audit_logs').insert({
-        user_id: user?.id || null,
-        action: 'report_suspicious_listing',
-        entity_type: 'property',
-        entity_id: property.id.length === 36 ? property.id : null,
-        metadata: {
-          property_id: property.id,
-          property_title: property.title,
-          reason: reportReason,
-          details: reportDetails,
-          reported_at: new Date().toISOString()
-        }
+    if (!visitDate || !visitStartTime || !visitEndTime) return
+
+    setIsSubmittingVisit(true)
+    setVisitResultMsg(null)
+
+    try {
+      const startDateTime = new Date(`${visitDate}T${visitStartTime}:00`).toISOString()
+      const endDateTime = new Date(`${visitDate}T${visitEndTime}:00`).toISOString()
+
+      const res = await fetch('/api/visits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'book',
+          booking: {
+            property_id: property.id,
+            owner_id: property.owner_id || currentUser.id,
+            start_time: startDateTime,
+            end_time: endDateTime,
+            notes: visitNotes,
+          },
+        }),
       })
 
-      // If user is logged in, alert system admins
-      if (user) {
-        await supabase.from('notifications').insert({
-          user_id: user.id,
-          title: 'Listing Report Acknowledged',
-          message: `Your report regarding "${property.title}" has been escalated to PropNexa Moderation for verification review.`,
-          type: 'warning'
-        })
+      const data = await res.json()
+      if (res.ok) {
+        setVisitResultMsg({ success: true, message: 'Visit appointment requested successfully!' })
+      } else {
+        setVisitResultMsg({ success: false, message: data.error || 'Failed to book visit' })
       }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Visit request failed'
+      setVisitResultMsg({ success: false, message: msg })
+    } finally {
+      setIsSubmittingVisit(false)
+    }
+  }
 
-      setReportSuccess(true)
+  // Offer Submission
+  const handleMakeOffer = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!currentUser) {
+      window.location.href = `/login?redirect=/property/${property.id}`
+      return
+    }
+
+    const amt = parseFloat(offerAmount)
+    if (isNaN(amt) || amt <= 0) return
+
+    setIsSubmittingOffer(true)
+    setOfferResultMsg(null)
+
+    try {
+      const res = await fetch('/api/offers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          property_id: property.id,
+          owner_id: property.owner_id || currentUser.id,
+          offer_amount: amt,
+          notes: offerNotes,
+        }),
+      })
+
+      const data = await res.json()
+      if (res.ok) {
+        setOfferResultMsg({ success: true, message: `Offer of ₹${amt.toLocaleString()} submitted to owner.` })
+      } else {
+        setOfferResultMsg({ success: false, message: data.error || 'Failed to submit offer' })
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Offer submission failed'
+      setOfferResultMsg({ success: false, message: msg })
+    } finally {
+      setIsSubmittingOffer(false)
+    }
+  }
+
+  // Report Submission
+  const handleReportListing = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!currentUser) {
+      window.location.href = `/login?redirect=/property/${property.id}`
+      return
+    }
+
+    setIsSubmittingReport(true)
+    try {
+      const res = await fetch('/api/reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          property_id: property.id,
+          reason: reportReason,
+          description: reportDetails,
+        }),
+      })
+
+      if (res.ok) {
+        setReportSuccess(true)
+      }
     } catch (err) {
       console.error('Report submission failed:', err)
     } finally {
       setIsSubmittingReport(false)
     }
-  }
-
-  const getApplyButtonLabel = (type: string) => {
-    if (type === 'rent') return 'Apply for Rent'
-    if (type === 'lease') return 'Apply for Lease'
-    if (type === 'sale') return 'Schedule Site Visit / Contact Seller'
-    return 'Submit Application'
   }
 
   return (
@@ -340,7 +360,7 @@ export default function PropertyDetailPage() {
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to Explore
               </Link>
               <Badge variant="mint" className="gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" /> Evidence Checked
+                <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" /> Owner-submitted listing
               </Badge>
               <Badge variant="neutral" className="uppercase text-[10px] tracking-wider font-extrabold">
                 {property.category} • {property.sub_category}
@@ -435,52 +455,6 @@ export default function PropertyDetailPage() {
               </CardContent>
             </Card>
 
-            {/* Verification Breakdown */}
-            <Card className="border-emerald-200 bg-emerald-50/20">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2 text-base text-[#0F2D4A]">
-                    <ShieldCheck className="w-5 h-5 text-[#10B981]" />
-                    PropNexa Verification Evidence Summary
-                  </CardTitle>
-                  <Badge variant="mint">Verified Listing</Badge>
-                </div>
-                <CardDescription className="text-xs">
-                  Administrative proof checks performed prior to publishing.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  <div className="bg-white p-3 rounded-xl border border-emerald-100 space-y-1">
-                    <span className="font-bold text-[#0F2D4A] flex items-center gap-1">
-                      <UserCheck className="w-3.5 h-3.5 text-[#10B981]" /> Identity Checked
-                    </span>
-                    <p className="text-gray-500 text-[11px]">Owner identity and contact credentials validated.</p>
-                  </div>
-                  <div className="bg-white p-3 rounded-xl border border-emerald-100 space-y-1">
-                    <span className="font-bold text-[#0F2D4A] flex items-center gap-1">
-                      <FileCheck2 className="w-3.5 h-3.5 text-[#10B981]" /> Evidence Reviewed
-                    </span>
-                    <p className="text-gray-500 text-[11px]">Patta certificate and registered sale deed reviewed.</p>
-                  </div>
-                  <div className="bg-white p-3 rounded-xl border border-emerald-100 space-y-1">
-                    <span className="font-bold text-[#0F2D4A] flex items-center gap-1">
-                      <Award className="w-3.5 h-3.5 text-[#10B981]" /> Listing Moderated
-                    </span>
-                    <p className="text-gray-500 text-[11px]">Duplicate checks & physical parameters verified.</p>
-                  </div>
-                </div>
-
-                {/* Responsible Disclaimer */}
-                <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
-                  <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <strong>Verification Notice:</strong> PropNexa verification checks evidence documents to prevent fake listings. It does not replace official government land registry searches or formal legal title opinions.
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
             {/* Amenities */}
             <Card>
               <CardHeader>
@@ -497,65 +471,38 @@ export default function PropertyDetailPage() {
               </CardContent>
             </Card>
 
+            {/* Neutral Platform Notice */}
+            <div className="bg-slate-50 p-4 rounded-xl border border-gray-200 text-xs text-gray-600 space-y-1">
+              <div className="font-bold text-[#0F2D4A] flex items-center gap-1.5">
+                <Info className="w-4 h-4 text-[#10B981]" /> Listing Information Notice:
+              </div>
+              <p>
+                Property information is submitted directly by the owner. PropNexa provides algorithmic matching scores and does not guarantee ownership, document authenticity, or legal validity. Buyers and tenants should conduct due diligence.
+              </p>
+            </div>
+
           </div>
 
-          {/* Sidebar CTA & ML Estimate Widget */}
+          {/* Sidebar CTA */}
           <div className="lg:col-span-4 space-y-6">
             
-            {/* Primary Action Box Contextualized by Role & Ownership */}
             {isOwnerOfProperty ? (
-              /* OWNER MANAGEMENT CONTROL PANEL */
               <Card className="border-[#10B981]/50 shadow-lg bg-white">
                 <CardHeader className="bg-[#0F2D4A] text-white rounded-t-xl">
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-white text-base">Owner Property Controls</CardTitle>
-                    <Badge variant="mint">Your Listing</Badge>
-                  </div>
+                  <CardTitle className="text-white text-base">Your Property Listing</CardTitle>
                   <CardDescription className="text-slate-300 text-xs">
-                    Logged in as verified listing owner.
+                    You are viewing your own listed property.
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-3 pt-4">
-                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-[#0F2D4A] flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-[#10B981] shrink-0" />
-                    <span>Status: {property.verification_stage}</span>
-                  </div>
-
-                  <Link href={`/owner/create-listing?edit=${property.id}`} className="block">
-                    <Button variant="primary" size="lg" className="w-full font-bold shadow-sm gap-1.5">
-                      <FileText className="w-4 h-4 text-white" /> Edit Property Details
-                    </Button>
-                  </Link>
-
+                <CardContent className="space-y-3 pt-4 text-xs">
                   <Link href="/owner" className="block">
-                    <Button variant="outline" size="md" className="w-full font-bold gap-1.5">
-                      <Building2 className="w-4 h-4 text-[#0F2D4A]" /> Manage Applications & Status
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-            ) : userRole === 'admin' ? (
-              /* ADMIN MODERATION PANEL */
-              <Card className="border-purple-300 shadow-lg bg-white">
-                <CardHeader className="bg-purple-950 text-white rounded-t-xl">
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-white text-base">Admin Moderation Console</CardTitle>
-                    <Badge className="bg-purple-500 text-white">Admin View</Badge>
-                  </div>
-                  <CardDescription className="text-purple-200 text-xs">
-                    Moderation control panel for listing verification.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3 pt-4">
-                  <Link href="/admin" className="block">
-                    <Button variant="primary" size="lg" className="w-full font-bold shadow-sm bg-purple-700 hover:bg-purple-800">
-                      Review Moderation Queue
+                    <Button variant="primary" size="lg" className="w-full font-bold">
+                      Open Owner Dashboard
                     </Button>
                   </Link>
                 </CardContent>
               </Card>
             ) : (
-              /* CUSTOMER / TENANT ACTION PANEL */
               <Card className="border-[#10B981]/40 shadow-lg">
                 <CardHeader className="bg-gradient-to-r from-[#0F2D4A] to-[#1A4974] text-white rounded-t-xl">
                   <CardTitle className="text-white text-base">Take Action on this Property</CardTitle>
@@ -563,171 +510,280 @@ export default function PropertyDetailPage() {
                     Listed by: {property.owner_name}
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4 pt-4">
-                  {(property.security_deposit ?? 0) > 0 && (
-                    <div className="text-xs space-y-2 bg-gray-50 p-3 rounded-xl">
-                      <div className="flex justify-between">
-                        <span className="text-gray-500">Security Deposit:</span>
-                        <span className="font-bold text-gray-800">₹ {(property.security_deposit ?? 0).toLocaleString('en-IN')}</span>
-                      </div>
-                    </div>
-                  )}
+                <CardContent className="space-y-3 pt-4">
+                  {/* Schedule Visit Button */}
+                  <Button
+                    onClick={() => {
+                      setVisitResultMsg(null)
+                      setIsVisitModalOpen(true)
+                    }}
+                    variant="primary"
+                    size="lg"
+                    className="w-full font-bold gap-2"
+                  >
+                    <CalendarCheck className="w-4 h-4" /> Schedule Conflict-Free Visit
+                  </Button>
 
-                  {/* Render CTA based on Transaction Type */}
-                  {property.listing_type === 'sale' ? (
-                    <Button
-                      onClick={() => setIsInquiryOpen(true)}
-                      variant="secondary"
-                      size="lg"
-                      className="w-full font-bold shadow-sm"
-                    >
-                      Schedule Site Visit / Contact Seller
-                    </Button>
-                  ) : (
-                    <Link href={`/property/${property.id}/apply`} className="block">
-                      <Button variant="secondary" size="lg" className="w-full font-bold shadow-sm">
-                        {getApplyButtonLabel(property.listing_type)}
-                      </Button>
-                    </Link>
-                  )}
+                  {/* Make an Offer Button */}
+                  <Button
+                    onClick={() => {
+                      setOfferResultMsg(null)
+                      setIsOfferModalOpen(true)
+                    }}
+                    variant="secondary"
+                    size="lg"
+                    className="w-full font-bold gap-2"
+                  >
+                    <DollarSign className="w-4 h-4" /> Make an Offer / Counteroffer
+                  </Button>
 
+                  {/* Chat with Owner Button */}
                   <Button
                     onClick={() => setIsInquiryOpen(true)}
                     variant="outline"
                     size="md"
-                    className="w-full font-bold gap-1.5"
+                    className="w-full font-bold gap-2 border-[#10B981]/50 text-[#0F2D4A] hover:bg-[#10B981]/10 shadow-xs"
                   >
-                    <MessageSquare className="w-4 h-4 text-[#0F2D4A]" />
-                    Inquire / Contact Owner
+                    <MessageSquare className="w-4 h-4 text-[#10B981]" /> Chat with Owner
                   </Button>
 
+                  {/* Report Listing Link */}
                   <button
                     onClick={() => {
                       setReportSuccess(false)
                       setReportDetails('')
                       setIsReportModalOpen(true)
                     }}
-                    className="w-full text-center text-xs text-rose-600 hover:text-rose-700 hover:underline flex items-center justify-center gap-1.5 pt-2 font-medium"
+                    className="w-full text-center text-xs text-rose-600 hover:text-rose-700 hover:underline flex items-center justify-center gap-1.5 pt-2 font-medium cursor-pointer"
                   >
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    Report Suspicious Listing to Moderation
+                    <AlertTriangle className="w-3.5 h-3.5" /> Report Incorrect Listing
                   </button>
                 </CardContent>
               </Card>
             )}
 
-            {/* Responsible ML Valuation Card */}
-            <Card className="bg-[#0F2D4A] text-white border-slate-800">
-              <CardHeader>
-                <Badge variant="mint" className="w-fit mb-1 gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-[#10B981]" /> Decision Support Intelligence
-                </Badge>
-                <CardTitle className="text-white text-sm">Estimated Fair Valuation Range</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="text-xl font-extrabold text-[#10B981]">
-                  ₹ {(property.estimated_rent_min ?? Math.round(property.price * 0.94)).toLocaleString('en-IN')} – ₹ {(property.estimated_rent_max ?? Math.round(property.price * 1.06)).toLocaleString('en-IN')}
-                </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  Calculated from historical local benchmarks, location density, and sqft analysis. Intended as a decision-support guidance signal for user evaluation.
-                </p>
-              </CardContent>
-            </Card>
-
           </div>
 
         </div>
 
-        {/* Direct Inquiry Modal */}
-        <InquiryModal
-          isOpen={isInquiryOpen}
-          onClose={() => setIsInquiryOpen(false)}
-          propertyTitle={property.title}
-          ownerName={property.owner_name}
-          propertyId={property.id}
-          ownerId={property.owner_id}
-        />
+        {/* VISIT BOOKING MODAL */}
+        {isVisitModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs text-xs">
+            <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <CalendarCheck className="w-5 h-5 text-[#10B981]" />
+                  <h3 className="font-extrabold text-[#0F2D4A] text-base">Schedule Property Visit</h3>
+                </div>
+                <button onClick={() => setIsVisitModalOpen(false)} className="text-gray-400 hover:text-gray-700">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
 
-        {/* Report Suspicious Listing Modal */}
+              {visitResultMsg ? (
+                <div className={`p-4 rounded-xl space-y-2 text-center ${visitResultMsg.success ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`}>
+                  <p className="font-bold">{visitResultMsg.message}</p>
+                  <Button variant="outline" size="sm" onClick={() => setIsVisitModalOpen(false)}>
+                    Close
+                  </Button>
+                </div>
+              ) : (
+                <form onSubmit={handleBookVisit} className="space-y-4">
+                  <p className="text-gray-600">
+                    Select your preferred date and time interval. PropNexa uses Interval Overlap Detection to ensure conflict-free scheduling with the property owner.
+                  </p>
+
+                  <div>
+                    <label className="font-semibold block mb-1">Visit Date</label>
+                    <input
+                      type="date"
+                      value={visitDate}
+                      onChange={(e) => setVisitDate(e.target.value)}
+                      min={new Date().toISOString().split('T')[0]}
+                      className="w-full p-2 border rounded-lg"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-semibold block mb-1">Start Time</label>
+                      <input
+                        type="time"
+                        value={visitStartTime}
+                        onChange={(e) => setVisitStartTime(e.target.value)}
+                        className="w-full p-2 border rounded-lg"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold block mb-1">End Time</label>
+                      <input
+                        type="time"
+                        value={visitEndTime}
+                        onChange={(e) => setVisitEndTime(e.target.value)}
+                        className="w-full p-2 border rounded-lg"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="font-semibold block mb-1">Special Notes (Optional)</label>
+                    <textarea
+                      rows={2}
+                      value={visitNotes}
+                      onChange={(e) => setVisitNotes(e.target.value)}
+                      placeholder="e.g. Bringing my spouse for evaluation"
+                      className="w-full p-2 border rounded-lg"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button variant="outline" type="button" onClick={() => setIsVisitModalOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button variant="primary" type="submit" disabled={isSubmittingVisit} className="font-bold">
+                      {isSubmittingVisit ? 'Verifying Availability...' : 'Confirm Reservation'}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* MAKE AN OFFER MODAL */}
+        {isOfferModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs text-xs">
+            <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <DollarSign className="w-5 h-5 text-[#10B981]" />
+                  <h3 className="font-extrabold text-[#0F2D4A] text-base">Submit Purchase / Rent Offer</h3>
+                </div>
+                <button onClick={() => setIsOfferModalOpen(false)} className="text-gray-400 hover:text-gray-700">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {offerResultMsg ? (
+                <div className={`p-4 rounded-xl space-y-2 text-center ${offerResultMsg.success ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`}>
+                  <p className="font-bold">{offerResultMsg.message}</p>
+                  <Button variant="outline" size="sm" onClick={() => setIsOfferModalOpen(false)}>
+                    Close
+                  </Button>
+                </div>
+              ) : (
+                <form onSubmit={handleMakeOffer} className="space-y-4">
+                  <p className="text-gray-600">
+                    Asking price: <strong>₹{property.price.toLocaleString('en-IN')}</strong>. Submit your proposed amount. Notice: An accepted offer is an agreement in principle and does not constitute a legal contract.
+                  </p>
+
+                  <div>
+                    <label className="font-semibold block mb-1">Your Offer Amount (₹)</label>
+                    <input
+                      type="number"
+                      value={offerAmount}
+                      onChange={(e) => setOfferAmount(e.target.value)}
+                      placeholder={`e.g. ${Math.round(property.price * 0.95)}`}
+                      className="w-full p-2.5 border rounded-lg font-bold"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-semibold block mb-1">Message to Owner (Optional)</label>
+                    <textarea
+                      rows={2}
+                      value={offerNotes}
+                      onChange={(e) => setOfferNotes(e.target.value)}
+                      placeholder="e.g. Willing to close immediately with all-cash token."
+                      className="w-full p-2 border rounded-lg"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button variant="outline" type="button" onClick={() => setIsOfferModalOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button variant="primary" type="submit" disabled={isSubmittingOffer} className="font-bold">
+                      {isSubmittingOffer ? 'Submitting...' : 'Send Offer to Owner'}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* REPORT LISTING MODAL */}
         {isReportModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs text-xs">
             <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
               <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                 <div className="flex items-center gap-2 text-rose-600">
                   <AlertTriangle className="w-5 h-5" />
-                  <h3 className="font-extrabold text-[#0F2D4A] text-base">Report Listing</h3>
+                  <h3 className="font-extrabold text-[#0F2D4A] text-base">Report Property Listing</h3>
                 </div>
-                <button
-                  onClick={() => setIsReportModalOpen(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
+                <button onClick={() => setIsReportModalOpen(false)} className="text-gray-400 hover:text-gray-700">
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
               {reportSuccess ? (
                 <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-2">
-                  <ShieldCheck className="w-8 h-8 text-[#10B981] mx-auto" />
+                  <CheckCircle2 className="w-8 h-8 text-[#10B981] mx-auto" />
                   <h4 className="font-bold text-[#0F2D4A] text-sm">Report Submitted for Moderation</h4>
                   <p className="text-xs text-gray-600">
-                    Thank you for safeguarding PropNexa. Our administrative team will review the title deeds and listing details promptly.
+                    Thank you. Our administration team will review this listing promptly. Notice: A user report is an allegation for review.
                   </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-2 w-full font-bold"
-                    onClick={() => setIsReportModalOpen(false)}
-                  >
+                  <Button variant="outline" size="sm" onClick={() => setIsReportModalOpen(false)}>
                     Close
                   </Button>
                 </div>
               ) : (
                 <form onSubmit={handleReportListing} className="space-y-4">
-                  <p className="text-xs text-gray-600">
-                    Help us prevent fraud. If this listing contains misleading pricing, duplicate photos, fraudulent ownership claims, or inaccurate details, please notify moderation.
+                  <p className="text-gray-600">
+                    If this listing contains inaccurate pricing, unavailable property, inappropriate content, or duplicate details, please notify moderation.
                   </p>
+
                   <div>
-                    <label className="text-xs font-bold text-gray-700 block mb-1">Issue Category</label>
+                    <label className="font-semibold block mb-1">Reason for Report</label>
                     <select
                       value={reportReason}
                       onChange={(e) => setReportReason(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                      className="w-full p-2 border rounded-lg bg-white"
                     >
-                      <option value="fake_listing">Suspected Fake / Non-Existent Property</option>
-                      <option value="duplicate_listing">Duplicate Listing of Another Property</option>
-                      <option value="inaccurate_pricing">Misleading or Fraudulent Price</option>
-                      <option value="fraudulent_deed">Invalid / Mismatched Title Deed</option>
-                      <option value="unauthorized_owner">Lister is Not Legitimate Owner/Agent</option>
-                      <option value="other">Other Violation</option>
+                      <option value="incorrect_info">Incorrect Information / Photos</option>
+                      <option value="unavailable_property">Property Unavailable / Already Taken</option>
+                      <option value="duplicate_listing">Duplicate Listing</option>
+                      <option value="inappropriate_content">Inappropriate Content</option>
+                      <option value="fraud_concern">Fraud / Scam Concern</option>
+                      <option value="other">Other Concern</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="text-xs font-bold text-gray-700 block mb-1">Details & Evidence</label>
+                    <label className="font-semibold block mb-1">Details & Description (At least 10 chars)</label>
                     <textarea
                       rows={3}
                       value={reportDetails}
                       onChange={(e) => setReportDetails(e.target.value)}
-                      placeholder="Describe the discrepancy or why you believe this listing requires moderation review..."
+                      placeholder="Please specify why this listing should be reviewed..."
+                      className="w-full p-2 border rounded-lg"
                       required
-                      className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#10B981]"
                     />
                   </div>
 
-                  <div className="flex gap-2 justify-end pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setIsReportModalOpen(false)}
-                    >
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button variant="outline" type="button" onClick={() => setIsReportModalOpen(false)}>
                       Cancel
                     </Button>
                     <Button
-                      type="submit"
                       variant="primary"
-                      size="sm"
-                      disabled={isSubmittingReport}
+                      type="submit"
+                      disabled={isSubmittingReport || reportDetails.trim().length < 10}
                       className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
                     >
                       {isSubmittingReport ? 'Submitting...' : 'Submit Report'}
@@ -738,6 +794,21 @@ export default function PropertyDetailPage() {
             </div>
           </div>
         )}
+
+        {/* PROPERTY-SPECIFIC PRIVATE CHAT MODAL */}
+        <PropertyChatModal
+          isOpen={isInquiryOpen}
+          onClose={() => setIsInquiryOpen(false)}
+          propertyId={property.id}
+          propertyTitle={property.title}
+          propertyPrice={property.price}
+          propertyLocation={`${property.locality ? property.locality + ', ' : ''}${property.city}`}
+          propertyImage={property.images[0]}
+          propertyListingType={property.listing_type}
+          ownerId={property.owner_id || ''}
+          ownerName={property.owner_name}
+          currentUserId={currentUser?.id}
+        />
 
       </main>
 

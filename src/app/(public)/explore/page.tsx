@@ -23,6 +23,7 @@ import { PropertyCard, PropertyItem } from '@/components/ui/PropertyCard'
 import { CompareModal, PropertyCompareItem } from '@/components/ui/CompareModal'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PropertyCardSkeleton } from '@/components/ui/Skeleton'
+import { FindIdealPropertyWizard } from '@/components/ui/FindIdealPropertyWizard'
 import { createClient } from '@/lib/supabase/client'
 
 // Benchmark demonstration dataset isolated with clear labelling
@@ -131,6 +132,7 @@ function ExploreContent() {
   const [city, setCity] = useState('')
   const [sortBy, setSortBy] = useState('newest')
   const [sourceFilter, setSourceFilter] = useState<'all' | 'live' | 'demo'>('all')
+  const [isWizardActive, setIsWizardActive] = useState(searchParams?.get('mode') === 'wizard')
   
   // Interactive Favorites & Compare
   const [favorites, setFavorites] = useState<string[]>([])
@@ -229,8 +231,8 @@ function ExploreContent() {
     setCompareItems((prev) => {
       const exists = prev.some((p) => p.id === item.id)
       if (exists) return prev.filter((p) => p.id !== item.id)
-      if (prev.length >= 3) {
-        alert('You can compare up to 3 properties side-by-side.')
+      if (prev.length >= 4) {
+        alert('You can compare up to 4 properties side-by-side.')
         return prev
       }
       return [...prev, item]
@@ -276,10 +278,10 @@ function ExploreContent() {
       {/* Header Title Section */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-6">
         <div>
-          <Badge variant="mint" className="mb-2">Verified Real-Estate Directory</Badge>
-          <h1 className="text-3xl font-extrabold text-[#0F2D4A]">Explore Verified Properties</h1>
+          <Badge variant="mint" className="mb-2">Property Directory</Badge>
+          <h1 className="text-3xl font-extrabold text-[#0F2D4A]">Explore Property Listings</h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            Browse residential, commercial, land, and warehouse assets with Patta title evidence checks.
+            Browse owner-submitted residential, commercial, land, and warehouse properties with algorithm matching.
           </p>
         </div>
 
@@ -290,13 +292,48 @@ function ExploreContent() {
             className="font-bold gap-2 animate-in fade-in"
           >
             <Layers className="w-4 h-4" />
-            Compare ({compareItems.length}/3)
+            Compare ({compareItems.length}/4)
           </Button>
         )}
       </div>
 
-      {/* Filter Controls Panel */}
-      <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
+      {/* Guided Search / Find My Ideal Property Banner */}
+      <div className="bg-gradient-to-r from-[#0F2D4A] to-[#17436b] p-6 rounded-3xl text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-5 shadow-sm">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-500/30">
+            <Sparkles className="w-3.5 h-3.5" /> Reverse Property Search
+          </div>
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">Find My Ideal Property</h2>
+          <p className="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed">
+            Tell us what you're looking for. We'll find properties that match your needs using our Multi-Criteria Decision-Making (WSM) algorithm.
+          </p>
+        </div>
+
+        <Button
+          onClick={() => setIsWizardActive(!isWizardActive)}
+          variant={isWizardActive ? 'secondary' : 'primary'}
+          className="font-bold shrink-0 shadow-md gap-2"
+        >
+          {isWizardActive ? (
+            <>
+              <Filter className="w-4 h-4" /> Browse All Properties
+            </>
+          ) : (
+            <>
+              <Sparkles className="w-4 h-4" /> Start Guided Search
+            </>
+          )}
+        </Button>
+      </div>
+
+      {isWizardActive ? (
+        <div className="space-y-6">
+          <FindIdealPropertyWizard />
+        </div>
+      ) : (
+        <>
+          {/* Filter Controls Panel */}
+          <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           
           {/* Search Input */}
@@ -452,6 +489,8 @@ function ExploreContent() {
         properties={compareItems}
         onRemove={(id) => setCompareItems((prev) => prev.filter((p) => p.id !== id))}
       />
+        </>
+      )}
     </div>
   )
 }

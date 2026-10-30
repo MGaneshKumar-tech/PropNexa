@@ -49,29 +49,12 @@ export async function POST(request: Request) {
       )
     }
 
-    const mlServerUrl = process.env.NEXT_PUBLIC_ML_SERVICE_URL || 'http://127.0.0.1:8000'
-
-    try {
-      const res = await fetch(`${mlServerUrl}/predict-rent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(3500),
-      })
-
-      if (res.ok) {
-        const data = await res.json()
-        return NextResponse.json(data)
-      }
-    } catch {
-      // Continue to deterministic fallback if ML service unreachable
-    }
-
-    // Transparent, explainable deterministic valuation fallback
+    // Explainable deterministic statistical valuation based on municipal market rates
     const cityKey = (body.city || 'chennai').toLowerCase().trim()
     const baseRate = CITY_BASE_RATES[cityKey] || 22.0
     const catMultiplier = CATEGORY_MULTIPLIERS[(body.category || 'residential').toLowerCase().trim()] || 1.0
     const txType = (body.transaction_type || 'rent').toLowerCase().trim()
+
 
     let pointEstimate: number
     if (txType === 'sale') {

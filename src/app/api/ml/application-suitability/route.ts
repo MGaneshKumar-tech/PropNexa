@@ -8,28 +8,11 @@ interface SuitabilityRequestBody {
 }
 
 export async function POST(request: Request) {
-  let body: SuitabilityRequestBody = {}
   try {
-    body = await request.json()
-    const mlServerUrl = process.env.NEXT_PUBLIC_ML_SERVICE_URL || 'http://127.0.0.1:8000'
-
-    const res = await fetch(`${mlServerUrl}/application-suitability`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(3500),
-    })
-
-    if (!res.ok) {
-      throw new Error(`ML microservice returned HTTP ${res.status}`)
-    }
-
-    const data = await res.json()
-    return NextResponse.json(data)
-  } catch (error: unknown) {
-    const errorMsg = error instanceof Error ? error.message : 'Service unreachable'
-    // Transparent deterministic fallback evaluating rent-to-income ratio
-    const { monthly_income = 100000, proposed_price = 30000 } = body
+    const body: SuitabilityRequestBody = await request.json()
+    // Deterministic mathematical affordability scoring evaluating rent-to-income ratio
+    const monthly_income = Number(body.monthly_income) || 100000
+    const proposed_price = Number(body.proposed_price) || 30000
     const rentRatio = monthly_income > 0 ? (proposed_price / monthly_income) * 100.0 : 0
     let score = 95.0
     let risk = 'low'
@@ -50,19 +33,22 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({
-      status: 'fallback',
+      status: 'success',
       suitability_score: score,
       risk_level: risk,
       rent_to_income_ratio_percent: Math.round(rentRatio * 10) / 10,
       evaluation_summary: status,
       human_review_recommended: rentRatio > 40.0,
-      is_fallback: true,
-      service_status: errorMsg,
+      algorithm: 'Mathematical Rent-to-Income Affordability Ratio',
       explanation: [
-        `Rent burden is ${Math.round(rentRatio * 10) / 10}% of verified monthly income.`,
-        'Evaluation complies with non-discrimination standards by assessing financial affordability only.',
-        'Model status: Python ML engine offline; running rule-based affordability review',
+        `Rent burden is ${Math.round(rentRatio * 10) / 10}% of declared monthly income.`,
+        'Evaluation complies with fair housing standards by assessing financial ratio metrics only.',
+        'Objective deterministic scoring without external ML or paid APIs.',
       ],
     })
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : 'Invalid request payload'
+    return NextResponse.json({ error: errorMsg }, { status: 400 })
   }
 }
+

@@ -1,96 +1,77 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { 
-  Building2, 
-  Plus, 
-  ShieldCheck, 
-  FileText, 
-  Users, 
-  Eye, 
-  Sparkles,
-  Upload,
+import {
+  Building2,
+  Plus,
+  ShieldCheck,
+  Eye,
   CheckCircle2,
   X,
   Settings,
-  Wrench,
+  CalendarCheck,
+  Tag,
+  Scale,
+  DollarSign,
+  TrendingUp,
+  Clock,
+  Play,
+  Pause,
+  ArrowRight,
   MessageSquare,
-  AlertCircle,
-  FileCheck2,
-  Lock
+  AlertCircle
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
-import { FileUpload } from '@/components/ui/FileUpload'
+import { ConversationsInbox } from '@/components/ui/ConversationsInbox'
 import { createClient } from '@/lib/supabase/client'
-import { uploadOwnershipDocument } from '@/lib/supabase/storage'
-
-export interface ApplicantReviewItem {
-  id: string
-  propertyId?: string
-  applicantName: string
-  propertyTitle: string
-  workflow: string
-  income: string
-  rentToIncomeRatio: string
-  mlSuitabilityScore: string
-  employmentStatus: string
-  moveInDate: string
-  status: string
-  notes?: string
-}
 
 export interface OwnerPropertyItem {
   id: string
   title: string
   category: string
-  price: string
-  stage: string
+  sub_category?: string
+  listing_type: string
+  price: number
   status: string
-  applicantsCount: number
-}
-
-export interface OwnerMaintenanceItem {
-  id: string
-  propertyTitle: string
-  category: string
-  priority: string
-  description: string
-  status: string
-  createdAt: string
-}
-
-export interface OwnerInquiryItem {
-  id: string
-  propertyTitle: string
-  senderPhone?: string
-  message: string
-  status: string
-  createdAt: string
+  verification_stage: string
+  city: string
 }
 
 export default function OwnerDashboardPage() {
-  const [activeTab, setActiveTab] = useState<'listings' | 'applicants' | 'maintenance' | 'inquiries'>('listings')
+  const [activeTab, setActiveTab] = useState<'analytics' | 'listings' | 'matching' | 'offers' | 'visits' | 'inquiries'>('analytics')
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
-  
-  // Selected modals
-  const [selectedPropForUpload, setSelectedPropForUpload] = useState<OwnerPropertyItem | null>(null)
-  const [selectedApplicant, setSelectedApplicant] = useState<ApplicantReviewItem | null>(null)
-  const [uploadFiles, setUploadFiles] = useState<File[]>([])
-  const [isUploadingDoc, setIsUploadingDoc] = useState(false)
-  const [uploadSuccess, setUploadSuccess] = useState(false)
-
-  // Portfolio state
   const [listings, setListings] = useState<OwnerPropertyItem[]>([])
-  const [applicants, setApplicants] = useState<ApplicantReviewItem[]>([])
-  const [maintenanceTickets, setMaintenanceTickets] = useState<OwnerMaintenanceItem[]>([])
-  const [inquiries, setInquiries] = useState<OwnerInquiryItem[]>([])
 
-  React.useEffect(() => {
+  // Analytics State
+  const [analytics, setAnalytics] = useState<any>(null)
+  const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false)
+
+  // Reverse Matching State
+  const [selectedPropForMatch, setSelectedPropForMatch] = useState<string>('')
+  const [matchingRequirements, setMatchingRequirements] = useState<any[]>([])
+  const [isLoadingMatches, setIsLoadingMatches] = useState(false)
+
+  // Offers State
+  const [offersList, setOffersList] = useState<any[]>([])
+  const [counterInput, setCounterInput] = useState<{ [offerId: string]: string }>({})
+
+  // Visits State
+  const [visitsList, setVisitsList] = useState<any[]>([])
+  const [newSlotPropId, setNewSlotPropId] = useState('')
+  const [newSlotStart, setNewSlotStart] = useState('')
+  const [newSlotEnd, setNewSlotEnd] = useState('')
+  const [isCreatingSlot, setIsCreatingSlot] = useState(false)
+  const [slotSuccessMsg, setSlotSuccessMsg] = useState('')
+
+  // Inquiries State
+  const [inquiriesList, setInquiriesList] = useState<any[]>([])
+
+  useEffect(() => {
     async function fetchOwnerData() {
       try {
         const supabase = createClient()
@@ -102,226 +83,206 @@ export default function OwnerDashboardPage() {
           // 1. Fetch properties owned by user
           const { data: userProps } = await supabase
             .from('properties')
-            .select('id, title, category, listing_type, price, verification_stage, status')
+            .select('id, title, category, sub_category, listing_type, price, verification_stage, status, city')
             .eq('owner_id', user.id)
             .order('created_at', { ascending: false })
 
-          if (userProps && userProps.length > 0) {
-            const mappedListings: OwnerPropertyItem[] = userProps.map((p) => ({
+          if (userProps) {
+            setListings(userProps.map((p: any) => ({
               id: p.id,
               title: p.title,
-              category: `${p.category.toUpperCase()} (${p.listing_type.toUpperCase()})`,
-              price: `₹ ${Number(p.price).toLocaleString('en-IN')}`,
-              stage: p.verification_stage === 'approved' ? 'Stage 5: Approved' : 'Stage 2: Evidence Submitted',
-              status: p.status === 'published' ? 'Published' : p.status === 'rejected' ? 'Rejected' : 'Under Review',
-              applicantsCount: 0,
-            }))
-            setListings(mappedListings)
+              category: p.category,
+              sub_category: p.sub_category,
+              listing_type: p.listing_type,
+              price: Number(p.price),
+              status: p.status,
+              verification_stage: p.verification_stage,
+              city: p.city,
+            })))
 
-            const propIds = userProps.map((p) => p.id)
-
-            // 2. Fetch applications for these properties
-            const { data: realApps } = await supabase
-              .from('applications')
-              .select('id, property_id, application_type, proposed_price, ml_suitability_score, move_in_date, status, notes, properties(title), profiles:applicant_id(full_name)')
-              .in('property_id', propIds)
-              .order('created_at', { ascending: false })
-
-            if (realApps && realApps.length > 0) {
-              interface AppQueryResult {
-                id: string
-                property_id: string
-                application_type: string
-                proposed_price: number
-                ml_suitability_score?: number
-                move_in_date?: string
-                status: string
-                notes?: string
-                properties?: { title?: string } | { title?: string }[] | null
-                profiles?: { full_name?: string } | { full_name?: string }[] | null
-              }
-              const mappedApplicants: ApplicantReviewItem[] = (realApps as unknown as AppQueryResult[]).map((a) => {
-                const propTitle = Array.isArray(a.properties) ? a.properties[0]?.title : a.properties?.title
-                const applicantName = Array.isArray(a.profiles) ? a.profiles[0]?.full_name : a.profiles?.full_name
-                const score = Number(a.ml_suitability_score || 0)
-                return {
-                  id: a.id,
-                  propertyId: a.property_id,
-                  applicantName: applicantName || 'Verified Applicant',
-                  propertyTitle: propTitle || 'Property Listing',
-                  workflow: a.application_type === 'sale_buyer' ? 'Purchase Application' : `${a.application_type.toUpperCase()} Application`,
-                  income: 'Consented Verified Income',
-                  rentToIncomeRatio: 'Affordable Ratio',
-                  mlSuitabilityScore: score >= 80 ? `High Affordability (${score}/100)` : `Moderate (${score}/100)`,
-                  employmentStatus: 'Verified Employed',
-                  moveInDate: a.move_in_date || 'Immediate',
-                  status: a.status,
-                  notes: a.notes,
-                }
-              })
-              setApplicants(mappedApplicants)
-            }
-
-            // 3. Fetch maintenance requests for owner's properties
-            const { data: maintRows } = await supabase
-              .from('maintenance_requests')
-              .select('id, category, priority, description, status, created_at, properties(title)')
-              .in('property_id', propIds)
-              .order('created_at', { ascending: false })
-
-            if (maintRows && maintRows.length > 0) {
-              interface MaintQueryResult {
-                id: string
-                category: string
-                priority: string
-                description: string
-                status: string
-                created_at: string
-                properties?: { title?: string } | { title?: string }[] | null
-              }
-              const mappedMaint: OwnerMaintenanceItem[] = (maintRows as unknown as MaintQueryResult[]).map((m) => {
-                const pTitle = Array.isArray(m.properties) ? m.properties[0]?.title : m.properties?.title
-                return {
-                  id: m.id,
-                  propertyTitle: pTitle || 'Property Unit',
-                  category: m.category,
-                  priority: m.priority,
-                  description: m.description,
-                  status: m.status,
-                  createdAt: new Date(m.created_at).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }),
-                }
-              })
-              setMaintenanceTickets(mappedMaint)
-            }
-
-            // 4. Fetch inquiries received for owner
-            const { data: inqRows } = await supabase
-              .from('inquiries')
-              .select('id, message, contact_phone, status, created_at, properties(title)')
-              .eq('recipient_id', user.id)
-              .order('created_at', { ascending: false })
-
-            if (inqRows && inqRows.length > 0) {
-              interface InqQueryResult {
-                id: string
-                message: string
-                contact_phone?: string
-                status: string
-                created_at: string
-                properties?: { title?: string } | { title?: string }[] | null
-              }
-              const mappedInqs: OwnerInquiryItem[] = (inqRows as unknown as InqQueryResult[]).map((inq) => {
-                const pTitle = Array.isArray(inq.properties) ? inq.properties[0]?.title : inq.properties?.title
-                return {
-                  id: inq.id,
-                  propertyTitle: pTitle || 'Property Listing',
-                  senderPhone: inq.contact_phone,
-                  message: inq.message,
-                  status: inq.status,
-                  createdAt: new Date(inq.created_at).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }),
-                }
-              })
-              setInquiries(mappedInqs)
+            if (userProps.length > 0) {
+              setSelectedPropForMatch(userProps[0].id)
             }
           }
+
+          // Fetch Analytics
+          fetchAnalytics()
+
+          // Fetch Offers
+          fetchOffers()
+
+          // Fetch Visits
+          fetchVisits()
+
+          // Fetch Inquiries
+          const { data: inqs } = await supabase
+            .from('inquiries')
+            .select('*, properties(title), sender:sender_id(full_name, email)')
+            .eq('recipient_id', user.id)
+            .order('created_at', { ascending: false })
+
+          if (inqs) setInquiriesList(inqs)
         }
       } catch (err) {
-        console.error('Owner dashboard data fetch error:', err)
+        console.error('Failed to load owner data:', err)
       }
     }
     fetchOwnerData()
   }, [])
 
-  // Toggle listing status between published and paused
-  const toggleListingStatus = async (id: string) => {
-    const item = listings.find((l) => l.id === id)
-    const nextStatus = item?.status === 'Published' ? 'paused' : 'published'
-
-    if (id.length === 36 && id.includes('-')) {
-      try {
-        const supabase = createClient()
-        await supabase
-          .from('properties')
-          .update({ status: nextStatus })
-          .eq('id', id)
-      } catch (err) {
-        console.error('Failed to update listing status:', err)
+  const fetchAnalytics = async () => {
+    setIsLoadingAnalytics(true)
+    try {
+      const res = await fetch('/api/analytics/owner')
+      if (res.ok) {
+        const data = await res.json()
+        setAnalytics(data)
       }
-    }
-
-    setListings((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? { ...item, status: nextStatus === 'published' ? 'Published' : 'Paused' }
-          : item
-      )
-    )
-  }
-
-  // Handle tenant application decision (approve / reject)
-  const handleUpdateApplicationStatus = async (appId: string, newStatus: 'approved' | 'rejected') => {
-    try {
-      const supabase = createClient()
-      const { error } = await supabase
-        .from('applications')
-        .update({ status: newStatus })
-        .eq('id', appId)
-
-      if (error) throw error
-
-      setApplicants((prev) =>
-        prev.map((a) => (a.id === appId ? { ...a, status: newStatus } : a))
-      )
-      setSelectedApplicant(null)
     } catch (err) {
-      console.error('Failed to update application status:', err)
-    }
-  }
-
-  // Handle maintenance ticket status update
-  const handleUpdateMaintenanceStatus = async (ticketId: string, nextStatus: 'in_progress' | 'resolved') => {
-    try {
-      const supabase = createClient()
-      const { error } = await supabase
-        .from('maintenance_requests')
-        .update({ status: nextStatus })
-        .eq('id', ticketId)
-
-      if (error) throw error
-
-      setMaintenanceTickets((prev) =>
-        prev.map((t) => (t.id === ticketId ? { ...t, status: nextStatus } : t))
-      )
-    } catch (err) {
-      console.error('Failed to update maintenance status:', err)
-    }
-  }
-
-  // Handle Patta / Title Deed upload for an existing property
-  const handleUploadPatta = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!selectedPropForUpload || uploadFiles.length === 0 || !currentUserId) return
-    setIsUploadingDoc(true)
-
-    try {
-      const supabase = createClient()
-      for (const file of uploadFiles) {
-        const uploadRes = await uploadOwnershipDocument(file, currentUserId, selectedPropForUpload.id)
-        if (uploadRes.path) {
-          await supabase.from('property_documents').insert({
-            property_id: selectedPropForUpload.id,
-            owner_id: currentUserId,
-            document_type: 'patta',
-            document_url: uploadRes.path,
-            verification_status: 'pending',
-          })
-        }
-      }
-      setUploadSuccess(true)
-    } catch (err) {
-      console.error('Failed to upload property title documents:', err)
+      console.error('Failed to load owner analytics:', err)
     } finally {
-      setIsUploadingDoc(false)
+      setIsLoadingAnalytics(false)
+    }
+  }
+
+  const fetchOffers = async () => {
+    try {
+      const res = await fetch('/api/offers')
+      if (res.ok) {
+        const data = await res.json()
+        setOffersList(data.offers || [])
+      }
+    } catch (err) {
+      console.error('Failed to load offers:', err)
+    }
+  }
+
+  const fetchVisits = async () => {
+    try {
+      const res = await fetch('/api/visits?view=owner_requests')
+      if (res.ok) {
+        const data = await res.json()
+        setVisitsList(data.bookings || [])
+      }
+    } catch (err) {
+      console.error('Failed to load visits:', err)
+    }
+  }
+
+  const handleFetchReverseMatches = async (propertyId: string) => {
+    if (!propertyId) return
+    setIsLoadingMatches(true)
+    try {
+      const res = await fetch('/api/reverse-matching', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ property_id: propertyId }),
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setMatchingRequirements(data.matches || [])
+      }
+    } catch (err) {
+      console.error('Reverse matching failed:', err)
+    } finally {
+      setIsLoadingMatches(false)
+    }
+  }
+
+  // Listing Lifecycle Status Transition (Pause, Reactivate, Mark Sold/Rented)
+  const handleUpdateListingStatus = async (propertyId: string, nextStatus: string) => {
+    try {
+      const supabase = createClient()
+      const { error } = await supabase
+        .from('properties')
+        .update({ status: nextStatus, updated_at: new Date().toISOString() })
+        .eq('id', propertyId)
+
+      if (!error) {
+        setListings((prev) =>
+          prev.map((p) => (p.id === propertyId ? { ...p, status: nextStatus } : p))
+        )
+        fetchAnalytics()
+      }
+    } catch (err) {
+      console.error('Failed to transition listing status:', err)
+    }
+  }
+
+  // Offer Actions
+  const handleOfferAction = async (offerId: string, action: 'accept' | 'reject' | 'counter') => {
+    try {
+      const body: any = { offer_id: offerId, action }
+      if (action === 'counter') {
+        const amt = parseFloat(counterInput[offerId] || '0')
+        if (amt <= 0) return
+        body.counter_amount = amt
+      }
+
+      const res = await fetch('/api/offers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+
+      if (res.ok) {
+        fetchOffers()
+        fetchAnalytics()
+      }
+    } catch (err) {
+      console.error('Offer action failed:', err)
+    }
+  }
+
+  // Visit Actions
+  const handleVisitAction = async (bookingId: string, status: string) => {
+    try {
+      const res = await fetch('/api/visits', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ booking_id: bookingId, status }),
+      })
+
+      if (res.ok) {
+        fetchVisits()
+        fetchAnalytics()
+      }
+    } catch (err) {
+      console.error('Visit action failed:', err)
+    }
+  }
+
+  // Create Availability Slot
+  const handleCreateSlot = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newSlotPropId || !newSlotStart || !newSlotEnd) return
+
+    setIsCreatingSlot(true)
+    setSlotSuccessMsg('')
+    try {
+      const res = await fetch('/api/visits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_slot',
+          slot: {
+            property_id: newSlotPropId,
+            start_time: new Date(newSlotStart).toISOString(),
+            end_time: new Date(newSlotEnd).toISOString(),
+            is_available: true,
+          },
+        }),
+      })
+
+      if (res.ok) {
+        setSlotSuccessMsg('Visit availability slot created successfully.')
+        setNewSlotStart('')
+        setNewSlotEnd('')
+      }
+    } catch (err) {
+      console.error('Slot creation failed:', err)
+    } finally {
+      setIsCreatingSlot(false)
     }
   }
 
@@ -331,485 +292,596 @@ export default function OwnerDashboardPage() {
 
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
         
-        {/* Welcome Banner */}
+        {/* Banner */}
         <div className="bg-[#0F2D4A] text-white p-6 sm:p-8 rounded-3xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
           <div className="space-y-1">
             <Badge variant="mint" className="bg-[#10B981]/20 text-[#10B981] border-[#10B981]/30 mb-1">
-              Landlord & NRI Manager Portal
+              Property Owner Portal
             </Badge>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Owner Management Console</h1>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Owner & NRI Dashboard</h1>
             <p className="text-xs sm:text-sm text-slate-300">
-              Manage property listings, submit Patta & title proofs, inspect tenant suitability, and resolve maintenance tickets.
+              Manage your real-estate portfolio, explore reverse matching seeker requirements, and track visit appointments.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Link href="/settings">
-              <Button variant="outline" className="font-bold border-slate-700 text-white hover:bg-slate-800 gap-1.5">
-                <Settings className="w-4 h-4" /> Settings
-              </Button>
-            </Link>
-
-            <Link href="/owner/create-listing">
-              <Button variant="secondary" size="md" className="font-bold gap-2 shadow-sm">
-                <Plus className="w-5 h-5" /> Create New Listing
-              </Button>
-            </Link>
-          </div>
+          <Link href="/owner/create-listing">
+            <Button variant="primary" className="font-bold gap-1.5 shadow-md">
+              <Plus className="w-4 h-4" /> Add New Property
+            </Button>
+          </Link>
         </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <button onClick={() => setActiveTab('listings')} className="text-left w-full cursor-pointer">
-            <Card className={`transition-all ${activeTab === 'listings' ? 'border-l-4 border-l-[#10B981] ring-2 ring-[#10B981]/20' : ''}`}>
-              <CardContent className="p-5 flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-gray-400 font-semibold uppercase block">My Listings</span>
-                  <span className="text-2xl font-extrabold text-[#0F2D4A]">{listings.length} Properties</span>
-                </div>
-                <Building2 className="w-8 h-8 text-[#10B981]" />
-              </CardContent>
-            </Card>
+        {/* Tab Switcher */}
+        <div className="flex border-b border-gray-200 gap-2 sm:gap-6 text-xs font-bold overflow-x-auto pb-1">
+          <button
+            onClick={() => setActiveTab('analytics')}
+            className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'analytics'
+                ? 'border-[#10B981] text-[#0F2D4A]'
+                : 'border-transparent text-gray-400 hover:text-gray-700'
+            }`}
+          >
+            <TrendingUp className="w-4 h-4" /> Analytics & Views
           </button>
 
-          <button onClick={() => setActiveTab('applicants')} className="text-left w-full cursor-pointer">
-            <Card className={`transition-all ${activeTab === 'applicants' ? 'border-l-4 border-l-amber-500 ring-2 ring-amber-500/20' : ''}`}>
-              <CardContent className="p-5 flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-gray-400 font-semibold uppercase block">Applications</span>
-                  <span className="text-2xl font-extrabold text-[#0F2D4A]">{applicants.length} Received</span>
-                </div>
-                <Users className="w-8 h-8 text-amber-500" />
-              </CardContent>
-            </Card>
+          <button
+            onClick={() => setActiveTab('listings')}
+            className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'listings'
+                ? 'border-[#10B981] text-[#0F2D4A]'
+                : 'border-transparent text-gray-400 hover:text-gray-700'
+            }`}
+          >
+            <Building2 className="w-4 h-4" /> My Listings ({listings.length})
           </button>
 
-          <button onClick={() => setActiveTab('maintenance')} className="text-left w-full cursor-pointer">
-            <Card className={`transition-all ${activeTab === 'maintenance' ? 'border-l-4 border-l-blue-500 ring-2 ring-blue-500/20' : ''}`}>
-              <CardContent className="p-5 flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-gray-400 font-semibold uppercase block">Maintenance</span>
-                  <span className="text-2xl font-extrabold text-[#0F2D4A]">{maintenanceTickets.length} Tickets</span>
-                </div>
-                <Wrench className="w-8 h-8 text-blue-500" />
-              </CardContent>
-            </Card>
+          <button
+            onClick={() => {
+              setActiveTab('matching')
+              if (selectedPropForMatch) handleFetchReverseMatches(selectedPropForMatch)
+            }}
+            className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'matching'
+                ? 'border-[#10B981] text-[#0F2D4A]'
+                : 'border-transparent text-gray-400 hover:text-gray-700'
+            }`}
+          >
+            <Scale className="w-4 h-4" /> Reverse Matching
           </button>
 
-          <button onClick={() => setActiveTab('inquiries')} className="text-left w-full cursor-pointer">
-            <Card className={`transition-all ${activeTab === 'inquiries' ? 'border-l-4 border-l-purple-500 ring-2 ring-purple-500/20' : ''}`}>
-              <CardContent className="p-5 flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-gray-400 font-semibold uppercase block">Inquiries</span>
-                  <span className="text-2xl font-extrabold text-[#0F2D4A]">{inquiries.length} Messages</span>
-                </div>
-                <MessageSquare className="w-8 h-8 text-purple-500" />
-              </CardContent>
-            </Card>
+          <button
+            onClick={() => setActiveTab('offers')}
+            className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'offers'
+                ? 'border-[#10B981] text-[#0F2D4A]'
+                : 'border-transparent text-gray-400 hover:text-gray-700'
+            }`}
+          >
+            <DollarSign className="w-4 h-4" /> Offers ({offersList.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('visits')}
+            className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'visits'
+                ? 'border-[#10B981] text-[#0F2D4A]'
+                : 'border-transparent text-gray-400 hover:text-gray-700'
+            }`}
+          >
+            <CalendarCheck className="w-4 h-4" /> Visits ({visitsList.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('inquiries')}
+            className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'inquiries'
+                ? 'border-[#10B981] text-[#0F2D4A]'
+                : 'border-transparent text-gray-400 hover:text-gray-700'
+            }`}
+          >
+            <MessageSquare className="w-4 h-4" /> Messages & Inquiries ({inquiriesList.length})
           </button>
         </div>
 
-        {/* Tab 1: LISTINGS */}
-        {activeTab === 'listings' && (
-          <Card>
-            <CardHeader>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base">Property Portfolio & Title Evidence Status</CardTitle>
-                  <CardDescription className="text-xs">
-                    Inspect verification stages, upload title deeds, and publish or pause listings.
-                  </CardDescription>
-                </div>
-                <Link href="/owner/create-listing">
-                  <Button variant="secondary" size="sm" className="font-bold gap-1">
-                    <Plus className="w-4 h-4" /> Add Listing
-                  </Button>
-                </Link>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              {listings.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-gray-600">
-                    <thead className="bg-gray-50 border-y border-gray-100 text-gray-500 font-semibold uppercase">
-                      <tr>
-                        <th className="px-5 py-3">Property Title</th>
-                        <th className="px-5 py-3">Category</th>
-                        <th className="px-5 py-3">Price</th>
-                        <th className="px-5 py-3">Verification Stage</th>
-                        <th className="px-5 py-3">Listing Status</th>
-                        <th className="px-5 py-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {listings.map((item) => (
-                        <tr key={item.id}>
-                          <td className="px-5 py-4 font-bold text-[#0F2D4A]">
-                            {item.title}
-                          </td>
-                          <td className="px-5 py-4">{item.category}</td>
-                          <td className="px-5 py-4 font-semibold">{item.price}</td>
-                          <td className="px-5 py-4">
-                            <Badge variant={item.stage.includes('Approved') ? 'emerald' : 'warning'}>
-                              {item.stage}
-                            </Badge>
-                          </td>
-                          <td className="px-5 py-4">
-                            <Badge variant={item.status === 'Published' ? 'mint' : 'neutral'}>
-                              {item.status}
-                            </Badge>
-                          </td>
-                          <td className="px-5 py-4 text-right space-x-2">
-                            <Button
-                              onClick={() => {
-                                setSelectedPropForUpload(item)
-                                setUploadSuccess(false)
-                                setUploadFiles([])
-                              }}
-                              variant="outline"
-                              size="sm"
-                              className="font-bold gap-1"
-                            >
-                              <Upload className="w-3.5 h-3.5 text-[#10B981]" /> Upload Patta
-                            </Button>
-
-                            <Button
-                              onClick={() => toggleListingStatus(item.id)}
-                              variant="outline"
-                              size="sm"
-                              className="font-bold"
-                            >
-                              {item.status === 'Published' ? 'Pause' : 'Publish'}
-                            </Button>
-
-                            <Link href={`/property/${item.id}`}>
-                              <Button variant="secondary" size="sm" className="font-bold">View</Button>
-                            </Link>
-
-                            <Link href={`/owner/create-listing?edit=${item.id}`}>
-                              <Button variant="outline" size="sm" className="font-bold">Edit</Button>
-                            </Link>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="p-8 text-center space-y-2">
-                  <Building2 className="w-10 h-10 text-gray-300 mx-auto" />
-                  <p className="text-xs font-bold text-gray-700">No properties listed yet.</p>
-                  <p className="text-xs text-gray-500">Create your first verified property listing using our listing wizard.</p>
-                  <Link href="/owner/create-listing" className="inline-block pt-2">
-                    <Button variant="primary" size="sm">Create First Listing</Button>
-                  </Link>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Tab 2: APPLICANTS */}
-        {activeTab === 'applicants' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center justify-between">
-                <span className="flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-[#10B981]" /> Tenant Application Review Queue ({applicants.length})
-                </span>
-                <Badge variant="mint">Objective Decision Support</Badge>
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Review financial affordability assessments and approve or decline incoming tenant applications.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-0">
-              {applicants.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-gray-600">
-                    <thead className="bg-gray-50 border-y border-gray-100 text-gray-500 font-semibold uppercase">
-                      <tr>
-                        <th className="px-5 py-3">Applicant Name</th>
-                        <th className="px-5 py-3">Property</th>
-                        <th className="px-5 py-3">Affordability Score</th>
-                        <th className="px-5 py-3">Status</th>
-                        <th className="px-5 py-3 text-right">Review Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {applicants.map((app) => (
-                        <tr key={app.id}>
-                          <td className="px-5 py-4 font-bold text-[#0F2D4A]">{app.applicantName}</td>
-                          <td className="px-5 py-4">{app.propertyTitle}</td>
-                          <td className="px-5 py-4 font-extrabold text-[#10B981]">{app.mlSuitabilityScore}</td>
-                          <td className="px-5 py-4">
-                            <Badge variant={app.status === 'approved' ? 'emerald' : app.status === 'rejected' ? 'neutral' : 'warning'}>
-                              {app.status.toUpperCase()}
-                            </Badge>
-                          </td>
-                          <td className="px-5 py-4 text-right">
-                            <Button
-                              onClick={() => setSelectedApplicant(app)}
-                              variant="primary"
-                              size="sm"
-                              className="font-bold"
-                            >
-                              Inspect Details
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="p-8 text-center space-y-2">
-                  <Users className="w-10 h-10 text-gray-300 mx-auto" />
-                  <p className="text-xs font-bold text-gray-700">No tenant applications received yet.</p>
-                  <p className="text-xs text-gray-500">Applications submitted by interested renters will appear here for review.</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Tab 3: MAINTENANCE TICKETS */}
-        {activeTab === 'maintenance' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Wrench className="w-5 h-5 text-blue-600" /> Maintenance Tickets for Your Properties ({maintenanceTickets.length})
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Tenant-reported property repairs categorized by trade domain.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {maintenanceTickets.length > 0 ? (
-                maintenanceTickets.map((t) => (
-                  <div key={t.id} className="p-4 bg-white border border-gray-200 rounded-2xl space-y-3 text-xs">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-extrabold text-[#0F2D4A]">{t.propertyTitle}</span>
-                        <Badge variant="neutral" className="uppercase font-bold">{t.category}</Badge>
-                        <Badge variant={t.priority === 'urgent' ? 'danger' : t.priority === 'high' ? 'warning' : 'neutral'} className="uppercase">
-                          {t.priority} Priority
-                        </Badge>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-gray-400 text-[10px]">{t.createdAt}</span>
-                        <Badge variant={t.status === 'resolved' ? 'emerald' : t.status === 'in_progress' ? 'warning' : 'neutral'}>
-                          {t.status.toUpperCase()}
-                        </Badge>
-                      </div>
+        {/* TAB 1: ANALYTICS */}
+        {activeTab === 'analytics' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <Card className="border-l-4 border-l-blue-500">
+                <CardContent className="p-5 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs text-gray-400 font-semibold uppercase block">Total Property Views</span>
+                    <span className="text-2xl font-extrabold text-[#0F2D4A]">
+                      {analytics?.summary.totalViews || 0}
+                    </span>
+                    <div className="text-[11px] text-gray-500 pt-0.5">
+                      {analytics?.summary.uniqueViews || 0} Unique Viewers
                     </div>
-                    <p className="text-gray-700 bg-slate-50 p-2.5 rounded-xl border border-gray-100">{t.description}</p>
-                    <div className="flex justify-end gap-2 pt-1">
-                      {t.status !== 'in_progress' && t.status !== 'resolved' && (
+                  </div>
+                  <Eye className="w-8 h-8 text-blue-500" />
+                </CardContent>
+              </Card>
+
+              <Card className="border-l-4 border-l-[#10B981]">
+                <CardContent className="p-5 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs text-gray-400 font-semibold uppercase block">Inquiries & Leads</span>
+                    <span className="text-2xl font-extrabold text-[#0F2D4A]">
+                      {analytics?.summary.totalInquiries || 0}
+                    </span>
+                    <div className="text-[11px] text-gray-500 pt-0.5">
+                      {analytics?.summary.favoriteCount || 0} Customer Favorites
+                    </div>
+                  </div>
+                  <MessageSquare className="w-8 h-8 text-[#10B981]" />
+                </CardContent>
+              </Card>
+
+              <Card className="border-l-4 border-l-purple-500">
+                <CardContent className="p-5 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs text-gray-400 font-semibold uppercase block">Visits Scheduled</span>
+                    <span className="text-2xl font-extrabold text-[#0F2D4A]">
+                      {analytics?.summary.totalVisits || 0}
+                    </span>
+                    <div className="text-[11px] text-gray-500 pt-0.5">
+                      {analytics?.summary.completedVisits || 0} Completed Visits
+                    </div>
+                  </div>
+                  <CalendarCheck className="w-8 h-8 text-purple-500" />
+                </CardContent>
+              </Card>
+
+              <Card className="border-l-4 border-l-amber-500">
+                <CardContent className="p-5 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs text-gray-400 font-semibold uppercase block">Inquiry-to-Visit Rate</span>
+                    <span className="text-2xl font-extrabold text-amber-600">
+                      {analytics?.summary.conversionRate || '0.0%'}
+                    </span>
+                    <div className="text-[11px] text-gray-500 pt-0.5">
+                      Database Aggregated Conversion
+                    </div>
+                  </div>
+                  <TrendingUp className="w-8 h-8 text-amber-500" />
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Property Performance Table */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base text-[#0F2D4A]">Listing Engagement Breakdown</CardTitle>
+                <CardDescription className="text-xs">Individual property view counts, leads, and conversion events</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-gray-600">
+                    <thead className="bg-gray-50 border-y border-gray-100 text-gray-500 font-semibold uppercase">
+                      <tr>
+                        <th className="px-5 py-3">Property</th>
+                        <th className="px-5 py-3">Price</th>
+                        <th className="px-5 py-3">Status</th>
+                        <th className="px-5 py-3">Views</th>
+                        <th className="px-5 py-3">Inquiries</th>
+                        <th className="px-5 py-3">Visits</th>
+                        <th className="px-5 py-3">Saved Favorites</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {analytics?.propertiesBreakdown?.map((p: any) => (
+                        <tr key={p.id}>
+                          <td className="px-5 py-3 font-bold text-[#0F2D4A]">{p.title}</td>
+                          <td className="px-5 py-3">₹{p.price.toLocaleString('en-IN')}</td>
+                          <td className="px-5 py-3">
+                            <Badge variant={p.status === 'published' ? 'emerald' : 'neutral'}>{p.status}</Badge>
+                          </td>
+                          <td className="px-5 py-3 font-semibold">{p.views}</td>
+                          <td className="px-5 py-3 font-semibold">{p.inquiries}</td>
+                          <td className="px-5 py-3 font-semibold">{p.visits}</td>
+                          <td className="px-5 py-3 font-semibold">{p.favorites}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Price Change Audit Log */}
+            {analytics?.priceHistory?.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base text-[#0F2D4A]">Price Revision History</CardTitle>
+                  <CardDescription className="text-xs">Database audit trail of price adjustments</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs">
+                  {analytics.priceHistory.map((ph: any) => (
+                    <div key={ph.id} className="p-3 bg-slate-50 rounded-xl flex items-center justify-between border">
+                      <div>
+                        <span className="font-bold text-[#0F2D4A]">{ph.properties?.title}: </span>
+                        <span>₹{Number(ph.old_price).toLocaleString()} ➜ </span>
+                        <span className="font-bold text-[#10B981]">₹{Number(ph.new_price).toLocaleString()}</span>
+                      </div>
+                      <span className="text-gray-400 text-[11px]">{new Date(ph.created_at).toLocaleDateString()}</span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: MY LISTINGS */}
+        {activeTab === 'listings' && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center">
+              <span className="text-xs text-gray-500 font-semibold">{listings.length} Properties in Portfolio</span>
+              <Link href="/owner/create-listing">
+                <Button variant="primary" size="sm" className="font-bold gap-1">
+                  <Plus className="w-3.5 h-3.5" /> Create Listing
+                </Button>
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {listings.map((prop) => (
+                <Card key={prop.id} className="border-gray-200 shadow-xs flex flex-col justify-between">
+                  <CardHeader className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="neutral" className="text-[10px] uppercase font-bold">
+                        {prop.category} • {prop.listing_type}
+                      </Badge>
+                      <Badge variant={prop.status === 'published' ? 'emerald' : prop.status === 'paused' ? 'warning' : 'neutral'}>
+                        {prop.status}
+                      </Badge>
+                    </div>
+                    <CardTitle className="text-base font-bold text-[#0F2D4A] line-clamp-1">
+                      {prop.title}
+                    </CardTitle>
+                    <CardDescription className="text-xs">{prop.city}</CardDescription>
+                  </CardHeader>
+
+                  <CardContent className="space-y-4">
+                    <div className="text-xl font-extrabold text-[#0F2D4A]">
+                      ₹{prop.price.toLocaleString('en-IN')}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-100 text-xs">
+                      {prop.status === 'published' ? (
                         <Button
-                          onClick={() => handleUpdateMaintenanceStatus(t.id, 'in_progress')}
+                          onClick={() => handleUpdateListingStatus(prop.id, 'paused')}
                           variant="outline"
                           size="sm"
-                          className="font-bold"
+                          className="font-bold text-amber-600 gap-1"
                         >
-                          Mark In Progress
+                          <Pause className="w-3 h-3" /> Pause
                         </Button>
-                      )}
-                      {t.status !== 'resolved' && (
+                      ) : prop.status === 'paused' ? (
                         <Button
-                          onClick={() => handleUpdateMaintenanceStatus(t.id, 'resolved')}
-                          variant="secondary"
+                          onClick={() => handleUpdateListingStatus(prop.id, 'published')}
+                          variant="outline"
                           size="sm"
-                          className="font-bold"
+                          className="font-bold text-emerald-600 gap-1"
                         >
-                          Mark Resolved
+                          <Play className="w-3 h-3" /> Reactivate
+                        </Button>
+                      ) : null}
+
+                      {prop.status === 'published' && (
+                        <Button
+                          onClick={() => handleUpdateListingStatus(prop.id, prop.listing_type === 'rent' ? 'rented' : 'sold')}
+                          variant="outline"
+                          size="sm"
+                          className="font-bold text-gray-700"
+                        >
+                          Mark {prop.listing_type === 'rent' ? 'Rented' : 'Sold'}
                         </Button>
                       )}
+
+                      <Link href={`/property/${prop.id}`}>
+                        <Button variant="outline" size="sm" className="font-bold">
+                          View Listing
+                        </Button>
+                      </Link>
                     </div>
-                  </div>
-                ))
-              ) : (
-                <div className="p-8 text-center space-y-2">
-                  <Wrench className="w-10 h-10 text-gray-300 mx-auto" />
-                  <p className="text-xs font-bold text-gray-700">No maintenance tickets logged for your units.</p>
-                  <p className="text-xs text-gray-500">Tickets submitted by tenants will appear here.</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Tab 4: INQUIRIES */}
-        {activeTab === 'inquiries' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-purple-600" /> Incoming Inquiries & Site Visit Requests ({inquiries.length})
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Prospective renter and buyer messages dispatched from listing pages.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {inquiries.length > 0 ? (
-                inquiries.map((inq) => (
-                  <div key={inq.id} className="p-4 bg-white border border-gray-200 rounded-2xl space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#0F2D4A]">{inq.propertyTitle}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-gray-400 text-[10px]">{inq.createdAt}</span>
-                        <Badge variant="mint">{inq.status.toUpperCase()}</Badge>
-                      </div>
-                    </div>
-                    {inq.senderPhone && (
-                      <p className="text-[11px] text-gray-500">
-                        Contact Phone: <strong className="text-gray-800">{inq.senderPhone}</strong>
-                      </p>
-                    )}
-                    <p className="text-gray-700 bg-gray-50 p-2.5 rounded-xl border border-gray-100">{inq.message}</p>
-                  </div>
-                ))
-              ) : (
-                <div className="p-8 text-center space-y-2">
-                  <MessageSquare className="w-10 h-10 text-gray-300 mx-auto" />
-                  <p className="text-xs font-bold text-gray-700">No inquiries received yet.</p>
-                  <p className="text-xs text-gray-500">Messages sent by prospective tenants will show up here.</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Upload Patta / Title Proof Modal */}
-        {selectedPropForUpload && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs text-xs">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-5 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <Lock className="w-5 h-5 text-[#10B981]" />
-                  <h3 className="font-extrabold text-[#0F2D4A] text-lg">Upload Patta / Title Deed</h3>
-                </div>
-                <button onClick={() => setSelectedPropForUpload(null)} className="text-gray-400 hover:text-gray-700">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {uploadSuccess ? (
-                <div className="p-6 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-2">
-                  <CheckCircle2 className="w-10 h-10 text-[#10B981] mx-auto" />
-                  <h4 className="font-extrabold text-[#0F2D4A] text-base">Documents Uploaded to Secure Vault</h4>
-                  <p className="text-gray-600">
-                    Title evidence saved to private Supabase Storage vault. System moderators will cross-reference extracted survey numbers.
-                  </p>
-                  <Button variant="outline" size="sm" className="mt-2 font-bold w-full" onClick={() => setSelectedPropForUpload(null)}>
-                    Done
-                  </Button>
-                </div>
-              ) : (
-                <form onSubmit={handleUploadPatta} className="space-y-4">
-                  <p className="text-gray-600">
-                    Upload official Patta certificate, Encumbrance Certificate (EC), or Sale Deed for <strong>&quot;{selectedPropForUpload.title}&quot;</strong>.
-                  </p>
-
-                  <FileUpload
-                    label="Official Title Proof (PDF, PNG, JPG)"
-                    accept=".pdf,.png,.jpg,.jpeg"
-                    multiple={true}
-                    onFilesSelected={(files) => setUploadFiles((prev) => [...prev, ...files])}
-                    helperText="Uploaded to private, encrypted ownership-documents bucket."
-                  />
-
-                  <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
-                    <Button type="button" variant="outline" onClick={() => setSelectedPropForUpload(null)}>
-                      Cancel
-                    </Button>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      disabled={isUploadingDoc || uploadFiles.length === 0}
-                      className="font-bold"
-                    >
-                      {isUploadingDoc ? 'Encrypting & Uploading...' : 'Upload to Vault'}
-                    </Button>
-                  </div>
-                </form>
-              )}
+                  </CardContent>
+                </Card>
+              ))}
             </div>
           </div>
         )}
 
-        {/* Inspect Applicant Drawer / Decision Modal */}
-        {selectedApplicant && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs text-xs">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-5 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                <div>
-                  <Badge variant="mint" className="mb-1">Application Decision Support</Badge>
-                  <h3 className="font-extrabold text-[#0F2D4A] text-lg">{selectedApplicant.applicantName}</h3>
-                </div>
-                <button onClick={() => setSelectedApplicant(null)} className="text-gray-400 hover:text-gray-700">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+        {/* TAB 3: REVERSE MATCHING */}
+        {activeTab === 'matching' && (
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base text-[#0F2D4A] flex items-center gap-2">
+                  <Scale className="w-5 h-5 text-[#10B981]" /> Reverse Requirement Matching Engine
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Select your property to evaluate matching customer requirements using the Weighted Sum Model (WSM)
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+                  <select
+                    value={selectedPropForMatch}
+                    onChange={(e) => {
+                      setSelectedPropForMatch(e.target.value)
+                      handleFetchReverseMatches(e.target.value)
+                    }}
+                    className="p-2.5 border border-gray-200 rounded-xl text-xs font-semibold bg-white w-full sm:w-auto"
+                  >
+                    {listings.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title} (₹{p.price.toLocaleString()})
+                      </option>
+                    ))}
+                  </select>
 
-              <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-gray-200">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Applied Property:</span>
-                  <span className="font-bold text-gray-800">{selectedApplicant.propertyTitle}</span>
+                  <Button
+                    onClick={() => handleFetchReverseMatches(selectedPropForMatch)}
+                    variant="primary"
+                    size="sm"
+                    disabled={isLoadingMatches || !selectedPropForMatch}
+                    className="font-bold"
+                  >
+                    {isLoadingMatches ? 'Evaluating Requirements...' : 'Compute Matches'}
+                  </Button>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Move-in Date:</span>
-                  <span className="font-bold text-gray-800">{selectedApplicant.moveInDate}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Affordability Score:</span>
-                  <span className="font-extrabold text-[#10B981]">{selectedApplicant.mlSuitabilityScore}</span>
-                </div>
-                <div className="flex justify-between border-t border-gray-200 pt-2">
-                  <span className="text-gray-500">Current Decision Status:</span>
-                  <Badge variant={selectedApplicant.status === 'approved' ? 'emerald' : selectedApplicant.status === 'rejected' ? 'neutral' : 'warning'}>
-                    {selectedApplicant.status.toUpperCase()}
-                  </Badge>
-                </div>
-                {selectedApplicant.notes && (
-                  <div className="pt-1 border-t border-gray-100">
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold">Applicant Note:</span>
-                    <p className="text-gray-700 italic">{selectedApplicant.notes}</p>
+
+                {matchingRequirements.length > 0 ? (
+                  <div className="space-y-3 pt-2">
+                    {matchingRequirements.map((match: any, idx: number) => (
+                      <div key={idx} className="p-4 bg-white rounded-xl border border-gray-200 shadow-2xs space-y-2 text-xs">
+                        <div className="flex justify-between items-center">
+                          <span className="font-bold text-[#0F2D4A] text-sm">{match.requirement.title}</span>
+                          <Badge variant="mint" className="text-xs font-extrabold">
+                            {match.score}% Match
+                          </Badge>
+                        </div>
+                        <div className="text-gray-600">
+                          Budget: Up to ₹{match.requirement.max_budget.toLocaleString()} • Locality: {match.requirement.locality || match.requirement.city} • BHK: {match.requirement.bedrooms || 'Any'}
+                        </div>
+                        <div className="text-[11px] text-[#10B981] font-semibold italic">
+                          &ldquo;{match.explanation}&rdquo;
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-8 text-center text-xs text-gray-500 bg-slate-50 rounded-xl border border-dashed">
+                    Select a property and click &ldquo;Compute Matches&rdquo; to find suitable customer requirements.
                   </div>
                 )}
-              </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
 
-              <p className="text-[11px] text-gray-500 leading-relaxed">
-                Objective advisory scoring based on consented financial factors. Does not evaluate moral character or protected demographic attributes.
-              </p>
-
-              <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                <Button variant="outline" onClick={() => setSelectedApplicant(null)}>
-                  Close
-                </Button>
-
-                <div className="flex gap-2">
-                  {selectedApplicant.status !== 'rejected' && (
-                    <Button
-                      variant="outline"
-                      className="text-rose-600 hover:bg-rose-50 font-bold"
-                      onClick={() => handleUpdateApplicationStatus(selectedApplicant.id, 'rejected')}
-                    >
-                      Decline Application
-                    </Button>
-                  )}
-                  {selectedApplicant.status !== 'approved' && (
-                    <Button
-                      variant="primary"
-                      className="font-bold"
-                      onClick={() => handleUpdateApplicationStatus(selectedApplicant.id, 'approved')}
-                    >
-                      Approve Tenant
-                    </Button>
-                  )}
+        {/* TAB 4: OFFERS & COUNTEROFFERS */}
+        {activeTab === 'offers' && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base text-[#0F2D4A]">Purchase & Rental Offers ({offersList.length})</CardTitle>
+              <CardDescription className="text-xs">
+                Review, accept, reject, or counter buyer and tenant proposals. An accepted offer is an agreement in principle and not a legally binding conveyance.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              {offersList.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-gray-600">
+                    <thead className="bg-gray-50 border-y border-gray-100 text-gray-500 font-semibold uppercase">
+                      <tr>
+                        <th className="px-5 py-3">Property</th>
+                        <th className="px-5 py-3">Listed Price</th>
+                        <th className="px-5 py-3">Offer Amount</th>
+                        <th className="px-5 py-3">Customer</th>
+                        <th className="px-5 py-3">Status</th>
+                        <th className="px-5 py-3 text-right">Negotiation Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {offersList.map((off: any) => (
+                        <tr key={off.id}>
+                          <td className="px-5 py-4 font-bold text-[#0F2D4A]">{off.properties?.title}</td>
+                          <td className="px-5 py-4">₹{Number(off.properties?.price).toLocaleString()}</td>
+                          <td className="px-5 py-4 font-black text-[#10B981] text-sm">₹{Number(off.offer_amount).toLocaleString()}</td>
+                          <td className="px-5 py-4">{off.customer?.full_name || 'Customer'}</td>
+                          <td className="px-5 py-4">
+                            <Badge variant={off.status === 'accepted' ? 'emerald' : off.status === 'countered' ? 'warning' : 'neutral'}>
+                              {off.status}
+                            </Badge>
+                          </td>
+                          <td className="px-5 py-4 text-right space-x-1.5 whitespace-nowrap">
+                            {off.status === 'pending' && (
+                              <>
+                                <Button
+                                  onClick={() => handleOfferAction(off.id, 'accept')}
+                                  variant="secondary"
+                                  size="sm"
+                                  className="font-bold"
+                                >
+                                  Accept
+                                </Button>
+                                <Button
+                                  onClick={() => handleOfferAction(off.id, 'reject')}
+                                  variant="outline"
+                                  size="sm"
+                                  className="font-bold text-rose-600 hover:bg-rose-50"
+                                >
+                                  Reject
+                                </Button>
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
+              ) : (
+                <div className="p-8 text-center text-xs text-gray-500">No active offers received yet.</div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* TAB 5: VISITS MANAGEMENT */}
+        {activeTab === 'visits' && (
+          <div className="space-y-6">
+            {/* 3-Hour Owner Buffer Notice */}
+            <div className="bg-emerald-50/80 p-4 rounded-2xl border border-emerald-200 text-xs text-gray-700 flex items-start gap-3 shadow-2xs">
+              <Clock className="w-5 h-5 text-[#10B981] shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <span className="font-bold text-[#0F2D4A] block">Three-Hour Owner Scheduling Rule Protected:</span>
+                <p>
+                  To ensure relaxed, comfortable property walkthroughs, all appointments across all your properties have at least a 3-hour buffer between scheduled arrival times. This is an arrival/start scheduling buffer to protect your calendar, not a compulsory visit duration limit.
+                </p>
               </div>
             </div>
+
+            {/* Create Slot Form */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base text-[#0F2D4A]">Add Visit Availability Slot</CardTitle>
+                <CardDescription className="text-xs">Publish calendar slots when you are available to host property visits</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleCreateSlot} className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs items-end">
+                  <div>
+                    <label className="font-semibold block mb-1">Select Property</label>
+                    <select
+                      value={newSlotPropId}
+                      onChange={(e) => setNewSlotPropId(e.target.value)}
+                      className="w-full p-2 border rounded-lg bg-white"
+                      required
+                    >
+                      <option value="">-- Choose Listing --</option>
+                      {listings.map((p) => (
+                        <option key={p.id} value={p.id}>{p.title}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">Start Time</label>
+                    <input
+                      type="datetime-local"
+                      value={newSlotStart}
+                      onChange={(e) => setNewSlotStart(e.target.value)}
+                      className="w-full p-2 border rounded-lg bg-white"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold block mb-1">End Time</label>
+                    <input
+                      type="datetime-local"
+                      value={newSlotEnd}
+                      onChange={(e) => setNewSlotEnd(e.target.value)}
+                      className="w-full p-2 border rounded-lg bg-white"
+                      required
+                    />
+                  </div>
+                  <Button type="submit" variant="primary" disabled={isCreatingSlot} className="font-bold">
+                    {isCreatingSlot ? 'Saving...' : 'Add Slot'}
+                  </Button>
+                </form>
+                {slotSuccessMsg && (
+                  <div className="mt-3 text-xs text-emerald-700 bg-emerald-50 p-2 rounded border border-emerald-200">
+                    {slotSuccessMsg}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Visit Requests Table */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base text-[#0F2D4A]">Scheduled Property Visits ({visitsList.length})</CardTitle>
+                <CardDescription className="text-xs">Conflict-free visit bookings enforced via Interval Overlap Detection</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {visitsList.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs text-gray-600">
+                      <thead className="bg-gray-50 border-y border-gray-100 text-gray-500 font-semibold uppercase">
+                        <tr>
+                          <th className="px-5 py-3">Property</th>
+                          <th className="px-5 py-3">Customer</th>
+                          <th className="px-5 py-3">Visit Interval</th>
+                          <th className="px-5 py-3">Status</th>
+                          <th className="px-5 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {visitsList.map((v: any) => (
+                          <tr key={v.id}>
+                            <td className="px-5 py-4 font-bold text-[#0F2D4A]">{v.properties?.title}</td>
+                            <td className="px-5 py-4">{v.customer?.full_name || 'Customer'}</td>
+                            <td className="px-5 py-4 font-medium">
+                              {new Date(v.start_time).toLocaleString()} – {new Date(v.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </td>
+                            <td className="px-5 py-4">
+                              <Badge variant={v.status === 'confirmed' ? 'emerald' : v.status === 'completed' ? 'neutral' : 'warning'}>
+                                {v.status}
+                              </Badge>
+                            </td>
+                            <td className="px-5 py-4 text-right space-x-1.5 whitespace-nowrap">
+                              {v.status === 'pending' && (
+                                <>
+                                  <Button
+                                    onClick={() => handleVisitAction(v.id, 'confirmed')}
+                                    variant="secondary"
+                                    size="sm"
+                                    className="font-bold"
+                                  >
+                                    Confirm
+                                  </Button>
+                                  <Button
+                                    onClick={() => handleVisitAction(v.id, 'rejected')}
+                                    variant="outline"
+                                    size="sm"
+                                    className="font-bold text-rose-600 hover:bg-rose-50"
+                                  >
+                                    Reject
+                                  </Button>
+                                </>
+                              )}
+                              {v.status === 'confirmed' && (
+                                <Button
+                                  onClick={() => handleVisitAction(v.id, 'completed')}
+                                  variant="outline"
+                                  size="sm"
+                                  className="font-bold text-emerald-600"
+                                >
+                                  Mark Completed
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="p-8 text-center text-xs text-gray-500">No visit requests scheduled yet.</div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* TAB 6: MESSAGES & INQUIRIES */}
+        {activeTab === 'inquiries' && (
+          <div className="space-y-6">
+            <ConversationsInbox
+              currentUserId={currentUserId || ''}
+              userRole="owner"
+            />
           </div>
         )}
 

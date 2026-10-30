@@ -62,6 +62,7 @@ function CreateListingWizard() {
     listing_type: 'rent',
     description: '',
     address: '',
+    locality: '',
     city: 'Chennai',
     state: 'Tamil Nadu',
     pincode: '',
@@ -103,6 +104,7 @@ function CreateListingWizard() {
             listing_type: prop.listing_type || 'rent',
             description: prop.description || '',
             address: prop.address || '',
+            locality: prop.locality || '',
             city: prop.city || 'Chennai',
             state: prop.state || 'Tamil Nadu',
             pincode: prop.pincode || '',
@@ -186,6 +188,7 @@ function CreateListingWizard() {
         bedrooms: parseInt(formData.bedrooms) || 0,
         bathrooms: parseInt(formData.bathrooms) || 0,
         address: formData.address.trim() || `${formData.city}, ${formData.state}`,
+        locality: formData.locality.trim() || formData.city || 'Central',
         city: formData.city || 'Chennai',
         state: formData.state || 'Tamil Nadu',
         pincode: formData.pincode.trim() || '600001',
@@ -266,29 +269,35 @@ function CreateListingWizard() {
         }
       }
 
-      // Trigger automated ML duplicate check
+      // Trigger automated algorithmic duplicate check (Weighted Attribute Similarity + Jaccard Index)
       let dupRiskScore = 0.0
-      let adminNote = 'Evidence submitted by owner during listing creation wizard.'
+      let adminNote = 'Owner-submitted listing details.'
       try {
-        setUploadStatusText('Running automated duplicate & fraud check...')
-        const dupRes = await fetch('/api/ml/check-duplicates', {
+        setUploadStatusText('Running algorithmic duplicate & similarity check...')
+        const dupRes = await fetch('/api/similarity', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            id: targetPropId,
-            title: propertyRecord.title,
-            city: propertyRecord.city,
-            address: propertyRecord.address,
-            description: propertyRecord.description,
-            area_sqft: propertyRecord.area_sqft,
-            price: propertyRecord.price,
+            property: {
+              id: targetPropId,
+              title: propertyRecord.title,
+              locality: propertyRecord.locality,
+              city: propertyRecord.city,
+              price: propertyRecord.price,
+              area_sqft: propertyRecord.area_sqft,
+              bedrooms: propertyRecord.bedrooms,
+              amenities: propertyRecord.amenities,
+              category: propertyRecord.category,
+              transaction_type: propertyRecord.listing_type,
+            },
+            threshold: 80,
           }),
         })
         if (dupRes.ok) {
           const dupData = await dupRes.json()
-          dupRiskScore = dupData.similarity_score || 0.0
+          dupRiskScore = (dupData.highest_similarity || 0) / 100
           if (dupData.is_duplicate_suspected) {
-            adminNote = `[Automated Flag] High similarity (${Math.round(dupRiskScore * 100)}%) detected with existing listing.`
+            adminNote = `[Potential Duplicate Flag] High similarity (${dupData.highest_similarity}%) detected with existing listing.`
           }
         }
       } catch {
@@ -306,8 +315,8 @@ function CreateListingWizard() {
       // Send owner notification
       await supabase.from('notifications').insert({
         user_id: user.id,
-        title: 'Listing Submitted for Verification',
-        message: `Your property "${propertyRecord.title}" has been submitted and queued for verification.`,
+        title: 'Listing Information Submitted',
+        message: `Your property listing "${propertyRecord.title}" has been submitted and queued for review.`,
         link: `/property/${targetPropId}`,
         type: 'info',
       })
@@ -522,7 +531,16 @@ function CreateListingWizard() {
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <Input
+                            label="Locality / Neighborhood"
+                            placeholder="e.g. Adyar, Whitefield, Indiranagar, Anna Nagar"
+                            value={formData.locality}
+                            onChange={(e) => setFormData({ ...formData, locality: e.target.value })}
+                            required
+                          />
+                        </div>
                         <div>
                           <Input
                             label="City"
@@ -532,6 +550,9 @@ function CreateListingWizard() {
                             required
                           />
                         </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <Input
                             label="State"
@@ -706,12 +727,12 @@ function CreateListingWizard() {
                       </label>
                     </div>
 
-                    {/* AI Fair Valuation Suggestion Box */}
+                    {/* Algorithmic Pricing Benchmark Box */}
                     <div className="bg-[#0F2D4A] text-white p-5 rounded-2xl border border-slate-800 space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <Sparkles className="w-4 h-4 text-[#10B981]" />
-                          <h4 className="font-extrabold text-sm text-white">AI Fair Market Valuation Suggestion</h4>
+                          <h4 className="font-extrabold text-sm text-white">Algorithmic Pricing Benchmark (MCDM Decisional Baseline)</h4>
                         </div>
                         <Button
                           type="button"
