@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "test": "node --test tests/**/*.test.mjs",
-    "test:ml": "python ml_service/tests/test_ml_pipelines.py"
+    "test:ml": "python ml_service/tests/test_ml_pipelines.py",
+    "seed:demo": "node scripts/seed_demo_properties.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",

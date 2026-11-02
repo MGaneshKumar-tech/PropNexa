@@ -248,3 +248,88 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: msg }, { status: 500 })
   }
 }
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const authResult = await requireAuth(['owner', 'admin'])
+    if (!authResult.success) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+    }
+
+    const supabase = await createClient()
+    const body = await request.json()
+    const { id: propertyId, ...updates } = body
+
+    if (!propertyId) {
+      return NextResponse.json({ error: 'Property ID is required for updates' }, { status: 400 })
+    }
+
+    // Verify ownership
+    const { data: existing, error: fetchErr } = await supabase
+      .from('properties')
+      .select('owner_id, status, verification_stage')
+      .eq('id', propertyId)
+      .single()
+
+    if (fetchErr || !existing) {
+      return NextResponse.json({ error: 'Property listing not found' }, { status: 404 })
+    }
+
+    const userId = authResult.context.user.id
+    const userRole = authResult.context.profile.role
+
+    if (existing.owner_id !== userId && userRole !== 'admin') {
+      return NextResponse.json({ error: 'Unauthorized: You can only edit your own listings' }, { status: 403 })
+    }
+
+    // Sanitize permitted update fields
+    const safeUpdates: any = { updated_at: new Date().toISOString() }
+
+    if (updates.title !== undefined) safeUpdates.title = String(updates.title).trim()
+    if (updates.description !== undefined) safeUpdates.description = String(updates.description).trim()
+    if (updates.price !== undefined) safeUpdates.price = Number(updates.price)
+    if (updates.security_deposit !== undefined) safeUpdates.security_deposit = Number(updates.security_deposit)
+    if (updates.area_sqft !== undefined) safeUpdates.area_sqft = Number(updates.area_sqft)
+    if (updates.bedrooms !== undefined) safeUpdates.bedrooms = Number(updates.bedrooms)
+    if (updates.bathrooms !== undefined) safeUpdates.bathrooms = Number(updates.bathrooms)
+    if (updates.address !== undefined) safeUpdates.address = String(updates.address).trim()
+    if (updates.city !== undefined) safeUpdates.city = String(updates.city).trim()
+    if (updates.locality !== undefined) safeUpdates.locality = String(updates.locality).trim()
+    if (updates.state !== undefined) safeUpdates.state = String(updates.state).trim()
+    if (updates.pincode !== undefined) safeUpdates.pincode = String(updates.pincode).trim()
+    if (updates.amenities !== undefined) safeUpdates.amenities = updates.amenities
+    if (updates.category !== undefined) safeUpdates.category = updates.category
+    if (updates.sub_category !== undefined) safeUpdates.sub_category = updates.sub_category
+    if (updates.listing_type !== undefined) safeUpdates.listing_type = updates.listing_type
+    if (updates.show_offers_and_interests !== undefined) {
+      safeUpdates.show_offers_and_interests = Boolean(updates.show_offers_and_interests)
+    }
+
+    // Owner can pause or publish if already approved
+    if (updates.status !== undefined) {
+      if (userRole === 'admin' || (existing.verification_stage === 'approved' && ['published', 'paused'].includes(updates.status))) {
+        safeUpdates.status = updates.status
+      }
+    }
+
+    const { data: updatedProperty, error: updateErr } = await supabase
+      .from('properties')
+      .update(safeUpdates)
+      .eq('id', propertyId)
+      .select()
+      .single()
+
+    if (updateErr) {
+      return NextResponse.json({ error: updateErr.message }, { status: 500 })
+    }
+
+    return NextResponse.json({ success: true, property: updatedProperty })
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Property update failed'
+    return NextResponse.json({ error: msg }, { status: 500 })
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  return PATCH(request)
+}

@@ -21,7 +21,12 @@ import {
   UserCheck,
   AlertTriangle,
   CalendarCheck,
-  DollarSign
+  DollarSign,
+  Users,
+  TrendingUp,
+  Lock,
+  Eye,
+  EyeOff
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -81,8 +86,21 @@ export default function PropertyDetailPage() {
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false)
   const [offerAmount, setOfferAmount] = useState('')
   const [offerNotes, setOfferNotes] = useState('')
+  const [isAnonymousConsented, setIsAnonymousConsented] = useState(true)
   const [isSubmittingOffer, setIsSubmittingOffer] = useState(false)
   const [offerResultMsg, setOfferResultMsg] = useState<{ success: boolean; message: string } | null>(null)
+
+  // Property Interest & Offer Transparency State
+  const [transparencyData, setTransparencyData] = useState<{
+    enabled: boolean
+    interest_count: number
+    active_offers_count: number
+    highest_active_offer: number | null
+    anonymous_offers: Array<{ rank: number; label: string; amount: number }>
+  } | null>(null)
+
+  // Similar Properties Recommendations State
+  const [similarProps, setSimilarProps] = useState<any[]>([])
 
   // Report Listing State
   const [isReportModalOpen, setIsReportModalOpen] = useState(false)
@@ -205,6 +223,39 @@ export default function PropertyDetailPage() {
             if (fav) setIsFavorite(true)
           }
         }
+
+        // Fetch Transparency Data
+        try {
+          const tRes = await fetch(`/api/properties/${propertyId}/transparency`)
+          if (tRes.ok) {
+            const tData = await tRes.json()
+            const raw = tData.transparency || tData
+            setTransparencyData({
+              enabled: Boolean(raw.enabled),
+              interest_count: raw.interest_count || 0,
+              active_offers_count: raw.active_offers_count || 0,
+              highest_active_offer: raw.highest_active_offer ?? raw.highest_offer ?? null,
+              anonymous_offers: (raw.anonymous_offers || raw.offers || []).map((o: any, idx: number) => ({
+                rank: o.rank || idx + 1,
+                label: o.label || `Customer ${String.fromCharCode(65 + idx)}`,
+                amount: Number(o.amount || o.offer_amount || 0),
+              })),
+            })
+          }
+        } catch (tErr) {
+          console.error('Failed to load transparency:', tErr)
+        }
+
+        // Fetch Similar Properties
+        try {
+          const simRes = await fetch(`/api/similarity?property_id=${propertyId}`)
+          if (simRes.ok) {
+            const simData = await simRes.json()
+            setSimilarProps(simData.similarProperties || simData.similar_properties || [])
+          }
+        } catch (simErr) {
+          console.error('Failed to load similar properties:', simErr)
+        }
       } catch (err) {
         console.error('Failed to load property details:', err)
       }
@@ -299,12 +350,34 @@ export default function PropertyDetailPage() {
           owner_id: property.owner_id || currentUser.id,
           offer_amount: amt,
           notes: offerNotes,
+          is_anonymous_consented: isAnonymousConsented,
         }),
       })
 
       const data = await res.json()
       if (res.ok) {
         setOfferResultMsg({ success: true, message: `Offer of ₹${amt.toLocaleString()} submitted to owner.` })
+        // Refresh transparency data
+        try {
+          const tRes = await fetch(`/api/properties/${property.id}/transparency`)
+          if (tRes.ok) {
+            const tData = await tRes.json()
+            const raw = tData.transparency || tData
+            setTransparencyData({
+              enabled: Boolean(raw.enabled),
+              interest_count: raw.interest_count || 0,
+              active_offers_count: raw.active_offers_count || 0,
+              highest_active_offer: raw.highest_active_offer ?? raw.highest_offer ?? null,
+              anonymous_offers: (raw.anonymous_offers || raw.offers || []).map((o: any, idx: number) => ({
+                rank: o.rank || idx + 1,
+                label: o.label || `Customer ${String.fromCharCode(65 + idx)}`,
+                amount: Number(o.amount || o.offer_amount || 0),
+              })),
+            })
+          }
+        } catch {
+          // non-blocking
+        }
       } else {
         setOfferResultMsg({ success: false, message: data.error || 'Failed to submit offer' })
       }
@@ -471,6 +544,117 @@ export default function PropertyDetailPage() {
               </CardContent>
             </Card>
 
+            {/* PROPERTY INTEREST & OFFER TRANSPARENCY CARD */}
+            <Card className="border-gray-200 shadow-xs overflow-hidden">
+              <CardHeader className="bg-slate-50 border-b border-gray-100 pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base text-[#0F2D4A] flex items-center gap-2">
+                    <TrendingUp className="w-5 h-5 text-[#10B981]" /> Property Interest & Offer Transparency
+                  </CardTitle>
+                  {transparencyData?.enabled ? (
+                    <Badge variant="emerald" className="gap-1 text-[10px]">
+                      <Eye className="w-3 h-3" /> Live & Anonymous
+                    </Badge>
+                  ) : (
+                    <Badge variant="neutral" className="gap-1 text-[10px]">
+                      <Lock className="w-3 h-3 text-gray-400" /> Private
+                    </Badge>
+                  )}
+                </div>
+                <CardDescription className="text-xs">
+                  {transparencyData?.enabled
+                    ? 'Real-time seeker interest and verified anonymous active offers for fair price discovery.'
+                    : 'The property owner has chosen to keep customer offers and inquiries private for this listing.'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-5 space-y-4">
+                {transparencyData?.enabled ? (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="bg-emerald-50/60 p-3.5 rounded-2xl border border-emerald-100 text-center">
+                        <span className="text-[11px] text-emerald-800 font-bold uppercase tracking-wider block">Interested Customers</span>
+                        <span className="text-2xl font-black text-[#0F2D4A] mt-0.5 flex items-center justify-center gap-1.5">
+                          <Users className="w-5 h-5 text-[#10B981]" /> {transparencyData.interest_count}
+                        </span>
+                        <span className="text-[10px] text-gray-500">Verified Seekers</span>
+                      </div>
+
+                      <div className="bg-blue-50/60 p-3.5 rounded-2xl border border-blue-100 text-center">
+                        <span className="text-[11px] text-blue-800 font-bold uppercase tracking-wider block">Active Offers</span>
+                        <span className="text-2xl font-black text-[#0F2D4A] mt-0.5 flex items-center justify-center gap-1.5">
+                          <DollarSign className="w-5 h-5 text-blue-600" /> {transparencyData.active_offers_count}
+                        </span>
+                        <span className="text-[10px] text-gray-500">Under Review</span>
+                      </div>
+
+                      <div className="bg-amber-50/60 p-3.5 rounded-2xl border border-amber-200 text-center">
+                        <span className="text-[11px] text-amber-900 font-bold uppercase tracking-wider block">Highest Active Offer</span>
+                        <span className="text-2xl font-black text-[#0F2D4A] mt-0.5 block">
+                          {transparencyData.highest_active_offer
+                            ? `₹${transparencyData.highest_active_offer.toLocaleString('en-IN')}`
+                            : '—'}
+                        </span>
+                        <span className="text-[10px] text-amber-700 font-medium">
+                          {transparencyData.highest_active_offer ? 'Leading Offer' : 'No Offers Yet'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Anonymous Active Offers List (Sorted Descending) */}
+                    {transparencyData.anonymous_offers && transparencyData.anonymous_offers.length > 0 ? (
+                      <div className="space-y-2 pt-2 border-t border-gray-100">
+                        <span className="text-xs font-bold text-[#0F2D4A] block">
+                          Active Anonymous Offers (Highest to Lowest):
+                        </span>
+                        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                          {transparencyData.anonymous_offers.map((offer) => (
+                            <div
+                              key={offer.rank}
+                              className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold ${
+                                offer.rank === 1
+                                  ? 'bg-amber-50/70 border-amber-300 text-amber-950 font-bold'
+                                  : 'bg-gray-50 border-gray-200 text-gray-700'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-black flex items-center justify-center">
+                                  #{offer.rank}
+                                </span>
+                                <span>{offer.label}</span>
+                                {offer.rank === 1 && (
+                                  <Badge variant="warning" className="text-[9px] py-0 px-1.5">
+                                    Highest Active
+                                  </Badge>
+                                )}
+                              </div>
+                              <span className="font-extrabold text-[#0F2D4A]">
+                                ₹{offer.amount.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="text-[10px] text-gray-400 italic">
+                          Notice: Offer amounts are shown anonymously with customer consent. Accepted offers are agreements in principle and not legally binding contracts. Withdrawn and rejected offers are excluded.
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-gray-500 italic text-center py-2">
+                        No public offers placed yet. Be the first to submit a proposal!
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className="p-4 bg-slate-50 border border-gray-200 rounded-2xl text-center space-y-1">
+                    <Lock className="w-6 h-6 text-gray-400 mx-auto" />
+                    <h4 className="text-xs font-bold text-[#0F2D4A]">Offers & Inquiries Kept Private</h4>
+                    <p className="text-[11px] text-gray-500 max-w-md mx-auto">
+                      The property owner has chosen to keep customer offers and inquiries private for this listing. You can still submit an offer or chat directly with the owner.
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
             {/* Neutral Platform Notice */}
             <div className="bg-slate-50 p-4 rounded-xl border border-gray-200 text-xs text-gray-600 space-y-1">
               <div className="font-bold text-[#0F2D4A] flex items-center gap-1.5">
@@ -566,6 +750,61 @@ export default function PropertyDetailPage() {
 
         </div>
 
+        {/* Similar Properties Recommendation Rail */}
+        {similarProps.length > 0 && (
+          <div className="space-y-4 pt-6 border-t border-gray-200">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-extrabold text-[#0F2D4A] flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-[#10B981]" /> Similar Properties You May Like
+                </h2>
+                <p className="text-xs text-gray-500">
+                  Ranked using Weighted Attribute Similarity and Jaccard similarity index across price, location, bedrooms, and amenities.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {similarProps.map((sim: any) => (
+                <Card key={sim.id} className="overflow-hidden hover:shadow-md transition-all flex flex-col justify-between">
+                  <div className="h-40 bg-slate-100 relative">
+                    <img
+                      src={sim.image_url || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=600&q=80'}
+                      alt={sim.title}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute top-2 right-2 bg-[#0F2D4A]/90 text-[#10B981] font-black text-[11px] px-2 py-0.5 rounded-full shadow-sm">
+                      {Math.round(sim.similarity_score * 100)}% Match
+                    </div>
+                  </div>
+                  <CardContent className="p-4 space-y-2 flex-1 flex flex-col justify-between">
+                    <div className="space-y-1">
+                      <Badge variant="neutral" className="text-[10px] uppercase font-bold">
+                        {sim.city} • {sim.sub_category || sim.category}
+                      </Badge>
+                      <h3 className="font-bold text-[#0F2D4A] text-sm line-clamp-1">{sim.title}</h3>
+                      <div className="text-xs text-gray-500">
+                        {sim.bedrooms ? `${sim.bedrooms} BHK • ` : ''}{sim.area_sqft} Sq.Ft
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
+                      <span className="font-extrabold text-[#0F2D4A] text-sm">
+                        ₹{Number(sim.price).toLocaleString('en-IN')}
+                      </span>
+                      <Link href={`/property/${sim.id}`}>
+                        <Button variant="outline" size="sm" className="font-bold text-xs py-1 px-2.5">
+                          View
+                        </Button>
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* VISIT BOOKING MODAL */}
         {isVisitModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs text-xs">
@@ -589,9 +828,12 @@ export default function PropertyDetailPage() {
                 </div>
               ) : (
                 <form onSubmit={handleBookVisit} className="space-y-4">
-                  <p className="text-gray-600">
-                    Select your preferred date and time interval. PropNexa uses Interval Overlap Detection to ensure conflict-free scheduling with the property owner.
-                  </p>
+                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl space-y-1 text-blue-950">
+                    <span className="font-bold block">3-Hour Owner Scheduling Window</span>
+                    <p className="text-[11px] text-blue-800">
+                      Appointments for the same owner must have at least 3 hours between start times. (e.g. A 10:00 AM visit reserves the slot until 1:00 PM so visits are never rushed).
+                    </p>
+                  </div>
 
                   <div>
                     <label className="font-semibold block mb-1">Visit Date</label>
@@ -701,6 +943,36 @@ export default function PropertyDetailPage() {
                       placeholder="e.g. Willing to close immediately with all-cash token."
                       className="w-full p-2 border rounded-lg"
                     />
+                  </div>
+
+                  {/* Customer Consent for Public Offer Transparency */}
+                  <div className="bg-slate-50 p-3 rounded-xl border border-gray-200 space-y-2">
+                    <span className="font-bold text-[#0F2D4A] block">Offer Transparency Preference</span>
+                    <p className="text-[11px] text-gray-500">
+                      When enabled, your offer amount helps other seekers understand market pricing. Your name, email, phone, and private message are NEVER made public.
+                    </p>
+                    <div className="space-y-1.5 pt-1">
+                      <label className="flex items-start gap-2 cursor-pointer font-medium text-gray-700">
+                        <input
+                          type="radio"
+                          name="offerConsent"
+                          checked={isAnonymousConsented}
+                          onChange={() => setIsAnonymousConsented(true)}
+                          className="mt-0.5 text-[#10B981] focus:ring-[#10B981]"
+                        />
+                        <span>Allow my offer amount to be displayed anonymously to other seekers</span>
+                      </label>
+                      <label className="flex items-start gap-2 cursor-pointer font-medium text-gray-700">
+                        <input
+                          type="radio"
+                          name="offerConsent"
+                          checked={!isAnonymousConsented}
+                          onChange={() => setIsAnonymousConsented(false)}
+                          className="mt-0.5 text-[#10B981] focus:ring-[#10B981]"
+                        />
+                        <span>Keep my offer amount completely private to the owner only</span>
+                      </label>
+                    </div>
                   </div>
 
                   <div className="flex justify-end gap-2 pt-2">

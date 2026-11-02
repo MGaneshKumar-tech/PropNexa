@@ -22,7 +22,7 @@ function calculateRentEstimation(params) {
   return { point, min, max, confidence: 0.89 }
 }
 
-// 2. Maintenance NLP Issue Classifier
+// 2. Maintenance NLP Issue Classifier++
 function classifyMaintenanceIssue(description) {
   if (!description || description.trim().length < 4) {
     throw new Error('Description too short')

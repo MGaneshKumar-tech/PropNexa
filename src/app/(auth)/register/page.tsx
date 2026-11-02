@@ -68,11 +68,13 @@ export default function RegisterPage() {
 
     try {
       const supabase = createClient()
+      const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : undefined
 
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
         options: {
+          emailRedirectTo: redirectUrl,
           data: {
             full_name: fullName.trim(),
             phone: phone.trim(),
@@ -82,7 +84,11 @@ export default function RegisterPage() {
       })
 
       if (error) {
-        if (error.message.includes('already registered') || error.message.includes('already exists')) {
+        if (
+          error.message.includes('already registered') || 
+          error.message.includes('already exists') ||
+          error.message.includes('User already registered')
+        ) {
           setErrorMsg('An account with this email address already exists. Please sign in instead.')
         } else if (error.message.includes('Invalid API key') || error.message.includes('invalid api key') || error.message.includes('apiKey')) {
           setErrorMsg('Invalid Supabase API Key. Please open .env.local and replace "your-supabase-anon-key-here" with your actual anon public key from Supabase Dashboard -> Project Settings -> API.')
@@ -91,6 +97,13 @@ export default function RegisterPage() {
         } else {
           setErrorMsg(error.message)
         }
+        setLoading(false)
+        return
+      }
+
+      // Supabase returns an empty identities array if user with this email already exists and email confirm is on
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setErrorMsg('An account with this email address already exists. Please sign in instead.')
         setLoading(false)
         return
       }

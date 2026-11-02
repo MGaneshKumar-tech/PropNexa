@@ -15,7 +15,7 @@ export function Footer() {
               <Logo variant="white" size="lg" showTagline={true} />
             </Link>
             <p className="text-slate-300 text-xs sm:text-sm leading-relaxed max-w-sm">
-              PropNexa (Property + Next-Generation Technology) is an intelligent real-estate management platform powered by ML-assisted tenant verification, title proof checking, and distinct transaction workflows.
+              PropNexa (Property + Next-Generation Technology) is an intelligent real-estate recommendation platform powered by multi-criteria decision-making (MCDM), title evidence moderation, and transparent transaction workflows.
             </p>
             <div className="flex items-center gap-2 text-xs text-[#10B981] font-semibold bg-emerald-950/70 border border-emerald-800/50 px-3.5 py-2 rounded-xl w-fit">
               <ShieldCheck className="w-4 h-4" />

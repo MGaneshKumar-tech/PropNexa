@@ -13,7 +13,7 @@ export const loginSchema = z.object({
 
 export const registerSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters long'),
+  password: z.string().min(6, 'Password must be at least 6 characters long'),
   full_name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
   phone: z.string().trim().regex(/^[0-9+() -]{7,20}$/, 'Invalid phone number format').optional().or(z.literal('')),
   role: z.enum(['customer', 'owner']).default('customer'),
@@ -45,7 +45,7 @@ export const propertySchema = z.object({
 
 // 3. PROPERTY REQUIREMENTS (MCDM PREFERENCES)
 export const propertyRequirementSchema = z.object({
-  title: z.string().trim().min(3, 'Requirement title is required'),
+  title: z.string().trim().optional().default('Search Preferences'),
   transaction_type: z.enum(['sale', 'rent', 'lease']),
   category: z.enum(['residential', 'commercial', 'land', 'other']),
   property_type: z.string().trim().optional().or(z.literal('')),
@@ -90,6 +90,7 @@ export const offerSchema = z.object({
   owner_id: z.string().uuid('Invalid owner ID'),
   offer_amount: z.number().positive('Offer amount must be greater than zero'),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  is_anonymous_consented: z.boolean().default(false),
 })
 
 export const counterOfferSchema = z.object({

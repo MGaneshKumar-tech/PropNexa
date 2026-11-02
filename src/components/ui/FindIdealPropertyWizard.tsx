@@ -25,7 +25,10 @@ import {
   HelpCircle,
   Filter,
   Check,
-  Building2
+  Building2,
+  Edit3,
+  Car,
+  Sofa
 } from 'lucide-react'
 import { Button } from './Button'
 import { Badge } from './Badge'
@@ -48,14 +51,14 @@ export function FindIdealPropertyWizard({
   const [isSearching, setIsSearching] = useState(false)
   const [results, setResults] = useState<any[]>([])
   const [hasSearched, setHasSearched] = useState(false)
-  const [allowRelaxedFlexible, setAllowRelaxedFlexible] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
+  const [stepValidationMsg, setStepValidationMsg] = useState<string | null>(null)
   const [savedReqSuccess, setSavedReqSuccess] = useState(false)
 
   // Active chat modal state
   const [activeChatProperty, setActiveChatProperty] = useState<any | null>(null)
 
-  // Feedback state per property: { [propId]: { is_relevant, reason, submitted } }
+  // Feedback state per property
   const [feedbackState, setFeedbackState] = useState<{
     [propId: string]: { is_relevant: boolean; reason?: string; submitted: boolean }
   }>({})
@@ -63,22 +66,24 @@ export function FindIdealPropertyWizard({
   // Form State
   const [formData, setFormData] = useState({
     // Step 1: Transaction Type
-    transaction_type: 'rent' as 'buy' | 'rent' | 'lease' | 'sale',
-    // Step 2: Property Type & Subcategory
-    category: 'residential' as 'residential' | 'commercial' | 'land' | 'warehouse',
+    transaction_type: 'rent' as 'buy' | 'rent' | 'lease',
+    // Step 2: Property Category & Subcategory
+    category: 'residential' as 'residential' | 'commercial' | 'land',
     sub_category: 'Apartment',
     // Step 3: Location
     city: 'Chennai',
     locality: '',
     // Step 4: Budget
     min_budget: '',
-    max_budget: '50000',
-    // Step 5: Specifications
+    max_budget: '40000',
+    // Step 5: Additional Requirements
     bedrooms: '2',
     bathrooms: '2',
     min_area_sqft: '1000',
+    furnishing: 'any' as 'any' | 'unfurnished' | 'semi-furnished' | 'fully-furnished',
+    parking: 'any' as 'any' | 'car' | 'bike' | 'both',
     amenities: ['Power Backup', 'Covered Car Parking'] as string[],
-    // Step 6: Mandatory vs Flexible Flags
+    // Mandatory vs Flexible Flags
     mandatory_location: true,
     mandatory_budget: true,
     mandatory_bedrooms: true,
@@ -88,11 +93,11 @@ export function FindIdealPropertyWizard({
 
   const totalSteps = 6
 
-  const availableSubCategories = {
-    residential: ['Apartment', 'Independent House', 'Villa', 'Builder Floor', 'Penthouse'],
-    commercial: ['Office', 'Shop', 'Showroom', 'Coworking Space', 'Commercial Building'],
-    land: ['Residential Plot', 'Commercial Plot', 'Agricultural Land', 'Industrial Land'],
-    warehouse: ['Industrial Storage', 'Logistics Hub', 'Cold Storage', 'Godown'],
+  // Exact subcategories specified in project requirements
+  const availableSubCategories: Record<string, string[]> = {
+    residential: ['Apartment', 'Independent House', 'Villa', 'Residential Plot'],
+    commercial: ['Office', 'Shop', 'Warehouse', 'Commercial Building'],
+    land: ['Residential Land', 'Commercial Land', 'Agricultural Land'],
   }
 
   const commonAmenities = [
@@ -121,6 +126,58 @@ export function FindIdealPropertyWizard({
     })
   }
 
+  // Validate current step before advancing
+  const validateStep = (step: number): boolean => {
+    setStepValidationMsg(null)
+
+    if (step === 1) {
+      if (!formData.transaction_type) {
+        setStepValidationMsg('Please select a transaction type (Buy, Rent, or Lease).')
+        return false
+      }
+    } else if (step === 2) {
+      if (!formData.category || !formData.sub_category) {
+        setStepValidationMsg('Please select both a property category and specific layout.')
+        return false
+      }
+    } else if (step === 3) {
+      if (!formData.city.trim()) {
+        setStepValidationMsg('Target city is required. Please enter a city name (e.g. Chennai, Bangalore).')
+        return false
+      }
+    } else if (step === 4) {
+      const maxB = Number(formData.max_budget)
+      const minB = Number(formData.min_budget)
+      if (isNaN(maxB) || maxB <= 0) {
+        setStepValidationMsg('Please enter a valid maximum budget greater than zero.')
+        return false
+      }
+      if (formData.min_budget && !isNaN(minB) && minB > maxB) {
+        setStepValidationMsg('Maximum budget must be greater than or equal to minimum budget.')
+        return false
+      }
+    }
+
+    return true
+  }
+
+  const handleNextStep = () => {
+    if (validateStep(currentStep)) {
+      if (currentStep < totalSteps) {
+        setCurrentStep((prev) => prev + 1)
+      } else {
+        handleFindProperties()
+      }
+    }
+  }
+
+  const handlePrevStep = () => {
+    setStepValidationMsg(null)
+    if (currentStep > 1) {
+      setCurrentStep((prev) => prev - 1)
+    }
+  }
+
   // Handle Find Matching Properties Submission
   const handleFindProperties = async (e?: React.FormEvent, overrideRelaxed: boolean = false) => {
     if (e) e.preventDefault()
@@ -131,24 +188,23 @@ export function FindIdealPropertyWizard({
       const normalizedTxType = formData.transaction_type === 'buy' ? 'sale' : formData.transaction_type
 
       const requestPayload = {
-        requirements: {
-          transaction_type: normalizedTxType,
-          category: formData.category,
-          property_type: formData.sub_category,
-          city: formData.city.trim() || 'Chennai',
-          locality: formData.locality.trim(),
-          min_budget: Number(formData.min_budget) || 0,
-          max_budget: Number(formData.max_budget) || 100000,
-          flexible_budget: overrideRelaxed ? true : !formData.mandatory_budget,
-          bedrooms: Number(formData.bedrooms) || 0,
-          bathrooms: Number(formData.bathrooms) || 0,
-          min_area_sqft: Number(formData.min_area_sqft) || 0,
-          amenities: formData.amenities,
-        },
+        title: `Seeking ${formData.sub_category} in ${formData.locality || formData.city}`,
+        transaction_type: normalizedTxType,
+        category: formData.category,
+        property_type: formData.sub_category,
+        city: formData.city.trim() || 'Chennai',
+        locality: formData.locality.trim(),
+        min_budget: Number(formData.min_budget) || 0,
+        max_budget: Number(formData.max_budget) || 100000,
+        flexible_budget: overrideRelaxed ? true : !formData.mandatory_budget,
+        bedrooms: Number(formData.bedrooms) || 0,
+        bathrooms: Number(formData.bathrooms) || 0,
+        min_area_sqft: Number(formData.min_area_sqft) || 0,
+        amenities: formData.amenities,
         mandatory_flags: {
-          location: formData.mandatory_location,
+          location: overrideRelaxed ? false : formData.mandatory_location,
           budget: overrideRelaxed ? false : formData.mandatory_budget,
-          bedrooms: formData.mandatory_bedrooms,
+          bedrooms: overrideRelaxed ? false : formData.mandatory_bedrooms,
           property_type: formData.mandatory_property_type,
           amenities: formData.mandatory_amenities,
         },
@@ -238,7 +294,7 @@ export function FindIdealPropertyWizard({
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) {
-        alert('Please log in to save favorites.')
+        alert('Please sign in to save favorite properties to your dashboard.')
         return
       }
       await supabase.from('saved_properties').insert({
@@ -267,13 +323,13 @@ export function FindIdealPropertyWizard({
           )}
         </div>
         <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-          Tell us what you're looking for. We'll find properties that match your needs.
+          Tell us what you&apos;re looking for. We&apos;ll find properties that match your needs.
         </h2>
-        <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-          Our Multi-Criteria Decision-Making (WSM) algorithm scores active listings across location, budget, layout, and amenities while strictly respecting your mandatory constraints.
+        <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
+          Our Multi-Criteria Decision-Making (WSM) algorithm transparently evaluates location, budget, layout, and amenities while strictly respecting your mandatory constraints.
         </p>
 
-        {/* Step Progress Bar (During Wizard) */}
+        {/* Step Progress Bar */}
         {!hasSearched && (
           <div className="w-full bg-slate-700/60 rounded-full h-1.5 mt-4 overflow-hidden">
             <div
@@ -293,29 +349,29 @@ export function FindIdealPropertyWizard({
         {!hasSearched ? (
           <div className="space-y-8 max-w-3xl mx-auto">
             
-            {/* STEP 1: What are you looking for? */}
+            {/* STEP 1: Transaction Type */}
             {currentStep === 1 && (
               <div className="space-y-4 animate-in fade-in duration-200">
                 <div className="space-y-1">
-                  <h3 className="text-lg font-bold text-[#0F2D4A]">Step 1: What are you looking to do?</h3>
-                  <p className="text-xs text-gray-500">Choose the type of real estate transaction you require.</p>
+                  <h3 className="text-lg font-bold text-[#0F2D4A]">Step 1: What type of transaction do you require?</h3>
+                  <p className="text-xs text-gray-500">Choose whether you are looking to buy, rent, or lease property.</p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                   <button
                     type="button"
                     onClick={() => setFormData({ ...formData, transaction_type: 'buy' })}
-                    className={`p-6 rounded-2xl border-2 text-left transition-all space-y-3 ${
+                    className={`p-6 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
                       formData.transaction_type === 'buy'
-                        ? 'border-[#10B981] bg-emerald-50/40 shadow-xs'
-                        : 'border-gray-200 hover:border-gray-300'
+                        ? 'border-[#10B981] bg-emerald-50/40 shadow-xs ring-2 ring-[#10B981]/20'
+                        : 'border-gray-200 hover:border-gray-300 bg-white'
                     }`}
                   >
                     <div className="w-10 h-10 rounded-xl bg-emerald-100 text-[#10B981] flex items-center justify-center font-bold">
                       <Home className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-extrabold text-[#0F2D4A] text-base">Buy a Property</h4>
+                      <h4 className="font-extrabold text-[#0F2D4A] text-base">Buy</h4>
                       <p className="text-xs text-gray-500 mt-0.5">Outright purchase of residential or commercial property.</p>
                     </div>
                   </button>
@@ -323,56 +379,55 @@ export function FindIdealPropertyWizard({
                   <button
                     type="button"
                     onClick={() => setFormData({ ...formData, transaction_type: 'rent' })}
-                    className={`p-6 rounded-2xl border-2 text-left transition-all space-y-3 ${
+                    className={`p-6 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
                       formData.transaction_type === 'rent'
-                        ? 'border-[#10B981] bg-emerald-50/40 shadow-xs'
-                        : 'border-gray-200 hover:border-gray-300'
+                        ? 'border-[#10B981] bg-emerald-50/40 shadow-xs ring-2 ring-[#10B981]/20'
+                        : 'border-gray-200 hover:border-gray-300 bg-white'
                     }`}
                   >
                     <div className="w-10 h-10 rounded-xl bg-blue-100 text-[#0F2D4A] flex items-center justify-center font-bold">
                       <Building2 className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-extrabold text-[#0F2D4A] text-base">Rent a Property</h4>
-                      <p className="text-xs text-gray-500 mt-0.5">Short to mid-term rental agreements (monthly pay).</p>
+                      <h4 className="font-extrabold text-[#0F2D4A] text-base">Rent</h4>
+                      <p className="text-xs text-gray-500 mt-0.5">Monthly rental agreements for tenants and businesses.</p>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setFormData({ ...formData, transaction_type: 'lease' })}
-                    className={`p-6 rounded-2xl border-2 text-left transition-all space-y-3 ${
+                    className={`p-6 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
                       formData.transaction_type === 'lease'
-                        ? 'border-[#10B981] bg-emerald-50/40 shadow-xs'
-                        : 'border-gray-200 hover:border-gray-300'
+                        ? 'border-[#10B981] bg-emerald-50/40 shadow-xs ring-2 ring-[#10B981]/20'
+                        : 'border-gray-200 hover:border-gray-300 bg-white'
                     }`}
                   >
                     <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
                       <Briefcase className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-extrabold text-[#0F2D4A] text-base">Lease a Property</h4>
-                      <p className="text-xs text-gray-500 mt-0.5">Long-term corporate or residential multi-year lease.</p>
+                      <h4 className="font-extrabold text-[#0F2D4A] text-base">Lease</h4>
+                      <p className="text-xs text-gray-500 mt-0.5">Multi-year commercial or residential long-term lease.</p>
                     </div>
                   </button>
                 </div>
               </div>
             )}
 
-            {/* STEP 2: What type of property? */}
+            {/* STEP 2: Category & Specific Property Type */}
             {currentStep === 2 && (
               <div className="space-y-6 animate-in fade-in duration-200">
                 <div className="space-y-1">
-                  <h3 className="text-lg font-bold text-[#0F2D4A]">Step 2: What category and property type?</h3>
-                  <p className="text-xs text-gray-500">Select the asset class and specific architecture layout.</p>
+                  <h3 className="text-lg font-bold text-[#0F2D4A]">Step 2: Property Category and Layout</h3>
+                  <p className="text-xs text-gray-500">Select the asset category and specific property type layout.</p>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {[
-                    { key: 'residential', label: 'Residential', icon: Home },
-                    { key: 'commercial', label: 'Commercial', icon: Briefcase },
-                    { key: 'land', label: 'Land / Plot', icon: TreePine },
-                    { key: 'warehouse', label: 'Warehouse', icon: Building },
+                    { key: 'residential', label: 'Residential', icon: Home, desc: 'Apartments, Houses, Villas' },
+                    { key: 'commercial', label: 'Commercial', icon: Briefcase, desc: 'Offices, Shops, Buildings' },
+                    { key: 'land', label: 'Land / Plot', icon: TreePine, desc: 'Residential, Commercial & Farmland' },
                   ].map((cat) => {
                     const IconComp = cat.icon
                     const isSelected = formData.category === cat.key
@@ -384,19 +439,22 @@ export function FindIdealPropertyWizard({
                           setFormData({
                             ...formData,
                             category: cat.key as any,
-                            sub_category: availableSubCategories[cat.key as keyof typeof availableSubCategories][0],
+                            sub_category: availableSubCategories[cat.key][0],
                           })
                         }}
-                        className={`p-4 rounded-2xl border-2 text-center transition-all space-y-2 ${
+                        className={`p-4 rounded-2xl border-2 text-left transition-all space-y-2 cursor-pointer ${
                           isSelected
-                            ? 'border-[#10B981] bg-emerald-50/50 shadow-xs'
-                            : 'border-gray-200 hover:border-gray-300'
+                            ? 'border-[#10B981] bg-emerald-50/50 shadow-xs ring-2 ring-[#10B981]/20'
+                            : 'border-gray-200 hover:border-gray-300 bg-white'
                         }`}
                       >
-                        <div className={`w-8 h-8 rounded-lg mx-auto flex items-center justify-center ${isSelected ? 'bg-[#10B981] text-white' : 'bg-gray-100 text-gray-600'}`}>
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isSelected ? 'bg-[#10B981] text-white' : 'bg-gray-100 text-gray-600'}`}>
                           <IconComp className="w-4 h-4" />
                         </div>
-                        <span className="block font-bold text-xs text-[#0F2D4A]">{cat.label}</span>
+                        <div>
+                          <span className="block font-bold text-sm text-[#0F2D4A]">{cat.label}</span>
+                          <span className="text-[11px] text-gray-500">{cat.desc}</span>
+                        </div>
                       </button>
                     )
                   })}
@@ -404,17 +462,17 @@ export function FindIdealPropertyWizard({
 
                 <div className="space-y-2 pt-2">
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
-                    Select Specific Layout / Subcategory:
+                    Select Specific Layout / Property Type:
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    {availableSubCategories[formData.category as keyof typeof availableSubCategories].map((sub) => {
+                    {(availableSubCategories[formData.category] || []).map((sub) => {
                       const isSubSelected = formData.sub_category === sub
                       return (
                         <button
                           key={sub}
                           type="button"
                           onClick={() => setFormData({ ...formData, sub_category: sub })}
-                          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                             isSubSelected
                               ? 'bg-[#0F2D4A] text-white shadow-xs'
                               : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
@@ -429,41 +487,78 @@ export function FindIdealPropertyWizard({
               </div>
             )}
 
-            {/* STEP 3: Preferred Location */}
+            {/* STEP 3: Location */}
             {currentStep === 3 && (
               <div className="space-y-4 animate-in fade-in duration-200">
                 <div className="space-y-1">
                   <h3 className="text-lg font-bold text-[#0F2D4A]">Step 3: Where do you want the property to be located?</h3>
-                  <p className="text-xs text-gray-500">Provide your target city and preferred neighborhood or locality.</p>
+                  <p className="text-xs text-gray-500">Provide your target city and preferred area or locality.</p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   <div>
                     <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                      Target City
+                      Target City <span className="text-rose-500">*</span>
                     </label>
                     <input
                       type="text"
                       value={formData.city}
                       onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                      placeholder="e.g. Chennai, Bangalore, Coimbatore"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleNextStep()
+                        }
+                      }}
+                      placeholder="e.g. Chennai, Bangalore, Coimbatore, Hyderabad"
                       className="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-2.5 text-xs font-medium focus:ring-2 focus:ring-[#10B981] focus:bg-white focus:outline-none"
                       required
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                      Locality / Neighborhood (Optional but Recommended)
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-bold text-gray-700 uppercase tracking-wider">
+                        Area / Locality (Optional)
+                      </label>
+                      {formData.locality ? (
+                        <button
+                          type="button"
+                          onClick={() => setFormData({ ...formData, locality: '' })}
+                          className="text-[11px] text-gray-400 hover:text-gray-700 underline"
+                        >
+                          Clear
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-gray-400 font-semibold">Any area in city</span>
+                      )}
+                    </div>
                     <input
                       type="text"
                       value={formData.locality}
                       onChange={(e) => setFormData({ ...formData, locality: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleNextStep()
+                        }
+                      }}
                       placeholder="e.g. Adyar, Indiranagar, Whitefield, Anna Nagar"
                       className="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-2.5 text-xs font-medium focus:ring-2 focus:ring-[#10B981] focus:bg-white focus:outline-none"
                     />
                   </div>
+                </div>
+
+                <div className="pt-2 flex items-center justify-end">
+                  {!formData.locality && (
+                    <button
+                      type="button"
+                      onClick={handleNextStep}
+                      className="text-xs text-[#10B981] hover:underline font-bold flex items-center gap-1"
+                    >
+                      Skip locality & continue <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -475,20 +570,28 @@ export function FindIdealPropertyWizard({
                   <h3 className="text-lg font-bold text-[#0F2D4A]">Step 4: What is your financial budget?</h3>
                   <p className="text-xs text-gray-500">
                     {formData.transaction_type === 'rent'
-                      ? 'Specify your target monthly rental budget in INR (₹).'
-                      : 'Specify your target total acquisition price in INR (₹).'}
+                      ? 'Specify your target monthly rental budget in Indian Rupees (₹/month).'
+                      : formData.transaction_type === 'lease'
+                      ? 'Specify your target annual lease budget in Indian Rupees (₹/year).'
+                      : 'Specify your target outright purchase budget in Indian Rupees (₹ total).'}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   <div>
                     <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                      Minimum Budget (₹)
+                      Minimum Budget (₹) <span className="text-gray-400 font-normal">(Optional)</span>
                     </label>
                     <input
                       type="number"
                       value={formData.min_budget}
                       onChange={(e) => setFormData({ ...formData, min_budget: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleNextStep()
+                        }
+                      }}
                       placeholder="e.g. 15000"
                       className="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-2.5 text-xs font-medium focus:ring-2 focus:ring-[#10B981] focus:bg-white focus:outline-none"
                     />
@@ -502,25 +605,42 @@ export function FindIdealPropertyWizard({
                       type="number"
                       value={formData.max_budget}
                       onChange={(e) => setFormData({ ...formData, max_budget: e.target.value })}
-                      placeholder="e.g. 50000"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleNextStep()
+                        }
+                      }}
+                      placeholder="e.g. 40000"
                       className="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-2.5 text-xs font-medium focus:ring-2 focus:ring-[#10B981] focus:bg-white focus:outline-none"
                       required
                     />
                   </div>
                 </div>
+
+                {formData.max_budget && (
+                  <p className="text-xs text-gray-500 bg-slate-50 p-3 rounded-xl border border-gray-200">
+                    Target maximum: <strong className="text-[#0F2D4A]">₹ {Number(formData.max_budget).toLocaleString('en-IN')}</strong>
+                    {formData.transaction_type === 'rent' && ' per month'}
+                    {formData.transaction_type === 'lease' && ' per year'}
+                    {formData.transaction_type === 'buy' && ' total'}
+                  </p>
+                )}
               </div>
             )}
 
-            {/* STEP 5: Specifications & Amenities */}
+            {/* STEP 5: Additional Requirements (Bedrooms, Bathrooms, Area, Furnishing, Amenities) */}
             {currentStep === 5 && (
               <div className="space-y-6 animate-in fade-in duration-200">
                 <div className="space-y-1">
-                  <h3 className="text-lg font-bold text-[#0F2D4A]">Step 5: Layout & Requested Amenities</h3>
-                  <p className="text-xs text-gray-500">All fields are optional. Choose the amenities that matter most to you.</p>
+                  <h3 className="text-lg font-bold text-[#0F2D4A]">Step 5: Additional Requirements & Preferences</h3>
+                  <p className="text-xs text-gray-500">
+                    Configure bedrooms, layout size, parking, furnishing, and desired amenities.
+                  </p>
                 </div>
 
                 {formData.category === 'residential' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                         Bedrooms (BHK)
@@ -539,13 +659,34 @@ export function FindIdealPropertyWizard({
 
                     <div>
                       <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                        Bathrooms
+                      </label>
+                      <select
+                        value={formData.bathrooms}
+                        onChange={(e) => setFormData({ ...formData, bathrooms: e.target.value })}
+                        className="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-2.5 text-xs font-medium focus:ring-2 focus:ring-[#10B981] focus:outline-none cursor-pointer"
+                      >
+                        <option value="1">1 Bathroom</option>
+                        <option value="2">2 Bathrooms</option>
+                        <option value="3">3+ Bathrooms</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                         Min Built-up Area (Sq.Ft)
                       </label>
                       <input
                         type="number"
                         value={formData.min_area_sqft}
                         onChange={(e) => setFormData({ ...formData, min_area_sqft: e.target.value })}
-                        placeholder="e.g. 1200"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            handleNextStep()
+                          }
+                        }}
+                        placeholder="e.g. 1000"
                         className="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-2.5 text-xs font-medium focus:ring-2 focus:ring-[#10B981] focus:outline-none"
                       />
                     </div>
@@ -554,7 +695,7 @@ export function FindIdealPropertyWizard({
 
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
-                    Select Preferred Amenities:
+                    Select Preferred Amenities (Optional):
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {commonAmenities.map((amenity) => {
@@ -564,9 +705,9 @@ export function FindIdealPropertyWizard({
                           key={amenity}
                           type="button"
                           onClick={() => toggleAmenity(amenity)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all flex items-center gap-1.5 ${
+                          className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all flex items-center gap-1.5 cursor-pointer ${
                             isChecked
-                              ? 'bg-emerald-50 border-[#10B981] text-[#0F2D4A] font-bold'
+                              ? 'bg-emerald-50 border-[#10B981] text-[#0F2D4A] font-bold shadow-2xs'
                               : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
                           }`}
                         >
@@ -580,90 +721,150 @@ export function FindIdealPropertyWizard({
               </div>
             )}
 
-            {/* STEP 6: Mandatory vs Flexible Constraints */}
+            {/* STEP 6: Review & Set Mandatory vs Flexible Constraints */}
             {currentStep === 6 && (
               <div className="space-y-6 animate-in fade-in duration-200">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <SlidersHorizontal className="w-5 h-5 text-[#10B981]" />
-                    <h3 className="text-lg font-bold text-[#0F2D4A]">Step 6: Set Mandatory vs Flexible Constraints</h3>
+                    <h3 className="text-lg font-bold text-[#0F2D4A]">Step 6: Review Requirements & Search Constraints</h3>
                   </div>
                   <p className="text-xs text-gray-500">
-                    PropNexa never silently ignores your mandatory requirements. Mark which preferences are strict and which can allow flexible matching.
+                    Review your answers before searching. Identify which requirements are strict invariants and which are flexible.
                   </p>
                 </div>
 
-                <div className="space-y-3 bg-slate-50 p-5 rounded-2xl border border-gray-200 text-xs">
+                {/* Structured Review Card */}
+                <div className="bg-slate-50 p-4 rounded-2xl border border-gray-200 space-y-3 text-xs">
+                  <h4 className="font-extrabold text-[#0F2D4A] flex items-center justify-between">
+                    <span>Summary of Your Requirements:</span>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentStep(1)}
+                      className="text-[#10B981] hover:underline font-bold flex items-center gap-1 text-[11px]"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" /> Edit Answers
+                    </button>
+                  </h4>
                   
-                  {/* Location constraint */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-white p-3 rounded-xl border border-gray-200/80">
+                    <div>
+                      <span className="text-gray-400 block font-semibold text-[10px] uppercase">Transaction</span>
+                      <span className="font-bold text-[#0F2D4A] capitalize">{formData.transaction_type}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block font-semibold text-[10px] uppercase">Type</span>
+                      <span className="font-bold text-[#0F2D4A]">{formData.sub_category}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block font-semibold text-[10px] uppercase">Location</span>
+                      <span className="font-bold text-[#0F2D4A]">{formData.city}{formData.locality ? `, ${formData.locality}` : ''}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block font-semibold text-[10px] uppercase">Budget Range</span>
+                      <span className="font-bold text-[#0F2D4A]">
+                        {formData.min_budget ? `₹${Number(formData.min_budget).toLocaleString()} - ` : 'Up to '}
+                        ₹{Number(formData.max_budget).toLocaleString()}
+                      </span>
+                    </div>
+                    {formData.category === 'residential' && (
+                      <div>
+                        <span className="text-gray-400 block font-semibold text-[10px] uppercase">Bedrooms</span>
+                        <span className="font-bold text-[#0F2D4A]">{formData.bedrooms} BHK</span>
+                      </div>
+                    )}
+                    <div>
+                      <span className="text-gray-400 block font-semibold text-[10px] uppercase">Amenities</span>
+                      <span className="font-bold text-[#0F2D4A]">{formData.amenities.length} selected</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Mandatory vs Flexible Controls */}
+                <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-gray-200 text-xs">
+                  <h4 className="font-bold text-[#0F2D4A]">Set Preference Strictness:</h4>
+                  
+                  {/* Location Constraint */}
                   <div className="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200 shadow-2xs">
                     <div>
-                      <span className="font-bold text-[#0F2D4A] block">Location Requirement ({formData.city}{formData.locality ? ` - ${formData.locality}` : ''})</span>
-                      <span className="text-gray-500 text-[11px]">Must the property be located in this city/locality?</span>
+                      <span className="font-bold text-[#0F2D4A] block">Location Requirement ({formData.city})</span>
+                      <span className="text-gray-500 text-[11px]">Must the property be strictly located in this city?</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setFormData({ ...formData, mandatory_location: true })}
-                        className={`px-3 py-1 rounded-lg font-bold text-xs ${formData.mandatory_location ? 'bg-[#0F2D4A] text-white' : 'bg-gray-100 text-gray-600'}`}
+                        className={`px-3 py-1 rounded-lg font-bold text-xs cursor-pointer ${
+                          formData.mandatory_location ? 'bg-[#0F2D4A] text-white' : 'bg-gray-100 text-gray-600'
+                        }`}
                       >
                         Mandatory
                       </button>
                       <button
                         type="button"
                         onClick={() => setFormData({ ...formData, mandatory_location: false })}
-                        className={`px-3 py-1 rounded-lg font-bold text-xs ${!formData.mandatory_location ? 'bg-[#10B981] text-white' : 'bg-gray-100 text-gray-600'}`}
+                        className={`px-3 py-1 rounded-lg font-bold text-xs cursor-pointer ${
+                          !formData.mandatory_location ? 'bg-[#10B981] text-white' : 'bg-gray-100 text-gray-600'
+                        }`}
                       >
                         Flexible
                       </button>
                     </div>
                   </div>
 
-                  {/* Budget constraint */}
+                  {/* Budget Constraint */}
                   <div className="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200 shadow-2xs">
                     <div>
-                      <span className="font-bold text-[#0F2D4A] block">Maximum Budget (₹ {Number(formData.max_budget).toLocaleString('en-IN')})</span>
-                      <span className="text-gray-500 text-[11px]">Can we suggest listings slightly over budget if they are an exceptional match?</span>
+                      <span className="font-bold text-[#0F2D4A] block">Budget Limit (₹ {Number(formData.max_budget).toLocaleString('en-IN')})</span>
+                      <span className="text-gray-500 text-[11px]">Should we suggest properties up to 10% above budget if they match well?</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setFormData({ ...formData, mandatory_budget: true })}
-                        className={`px-3 py-1 rounded-lg font-bold text-xs ${formData.mandatory_budget ? 'bg-[#0F2D4A] text-white' : 'bg-gray-100 text-gray-600'}`}
+                        className={`px-3 py-1 rounded-lg font-bold text-xs cursor-pointer ${
+                          formData.mandatory_budget ? 'bg-[#0F2D4A] text-white' : 'bg-gray-100 text-gray-600'
+                        }`}
                       >
-                        Strict Limit
+                        Strict
                       </button>
                       <button
                         type="button"
                         onClick={() => setFormData({ ...formData, mandatory_budget: false })}
-                        className={`px-3 py-1 rounded-lg font-bold text-xs ${!formData.mandatory_budget ? 'bg-[#10B981] text-white' : 'bg-gray-100 text-gray-600'}`}
+                        className={`px-3 py-1 rounded-lg font-bold text-xs cursor-pointer ${
+                          !formData.mandatory_budget ? 'bg-[#10B981] text-white' : 'bg-gray-100 text-gray-600'
+                        }`}
                       >
                         Flexible (+10%)
                       </button>
                     </div>
                   </div>
 
-                  {/* Bedroom constraint */}
+                  {/* Bedroom Constraint */}
                   {formData.category === 'residential' && (
                     <div className="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200 shadow-2xs">
                       <div>
                         <span className="font-bold text-[#0F2D4A] block">Bedrooms ({formData.bedrooms} BHK)</span>
-                        <span className="text-gray-500 text-[11px]">Is the bedroom count a strict requirement or preferred?</span>
+                        <span className="text-gray-500 text-[11px]">Strict bedroom count or permit &plusmn;1 BHK flexible comparison?</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => setFormData({ ...formData, mandatory_bedrooms: true })}
-                          className={`px-3 py-1 rounded-lg font-bold text-xs ${formData.mandatory_bedrooms ? 'bg-[#0F2D4A] text-white' : 'bg-gray-100 text-gray-600'}`}
+                          className={`px-3 py-1 rounded-lg font-bold text-xs cursor-pointer ${
+                            formData.mandatory_bedrooms ? 'bg-[#0F2D4A] text-white' : 'bg-gray-100 text-gray-600'
+                          }`}
                         >
                           Mandatory
                         </button>
                         <button
                           type="button"
                           onClick={() => setFormData({ ...formData, mandatory_bedrooms: false })}
-                          className={`px-3 py-1 rounded-lg font-bold text-xs ${!formData.mandatory_bedrooms ? 'bg-[#10B981] text-white' : 'bg-gray-100 text-gray-600'}`}
+                          className={`px-3 py-1 rounded-lg font-bold text-xs cursor-pointer ${
+                            !formData.mandatory_bedrooms ? 'bg-[#10B981] text-white' : 'bg-gray-100 text-gray-600'
+                          }`}
                         >
-                          Flexible (&plusmn;1 BHK)
+                          Flexible (&plusmn;1)
                         </button>
                       </div>
                     </div>
@@ -673,9 +874,16 @@ export function FindIdealPropertyWizard({
               </div>
             )}
 
-            {/* ERROR BANNER */}
+            {/* ERROR AND VALIDATION BANNERS */}
+            {stepValidationMsg && (
+              <div className="p-3 bg-amber-50 text-amber-800 rounded-xl border border-amber-200 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+                <span>{stepValidationMsg}</span>
+              </div>
+            )}
+
             {searchError && (
-              <div className="p-4 bg-rose-50 text-rose-700 rounded-xl border border-rose-200 text-xs flex items-center gap-2">
+              <div className="p-3 bg-rose-50 text-rose-700 rounded-xl border border-rose-200 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{searchError}</span>
               </div>
@@ -688,7 +896,7 @@ export function FindIdealPropertyWizard({
                   type="button"
                   variant="outline"
                   size="md"
-                  onClick={() => setCurrentStep(currentStep - 1)}
+                  onClick={handlePrevStep}
                   className="gap-1 font-bold"
                 >
                   <ArrowLeft className="w-4 h-4" /> Back
@@ -702,7 +910,7 @@ export function FindIdealPropertyWizard({
                   type="button"
                   variant="primary"
                   size="md"
-                  onClick={() => setCurrentStep(currentStep + 1)}
+                  onClick={handleNextStep}
                   className="gap-1 font-bold"
                 >
                   Next Step <ArrowRight className="w-4 h-4" />
@@ -717,7 +925,7 @@ export function FindIdealPropertyWizard({
                   className="font-extrabold gap-2 shadow-md px-6"
                 >
                   <Sparkles className="w-5 h-5 text-[#0F2D4A]" />
-                  {isSearching ? 'Calculating WSM Scores...' : 'Find Matching Properties'}
+                  {isSearching ? 'Executing WSM Matching Engine...' : 'Find Matching Properties'}
                 </Button>
               )}
             </div>
@@ -741,7 +949,7 @@ export function FindIdealPropertyWizard({
                   </span>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Ranked by Multi-Criteria Decision-Making (WSM) matching percentage.
+                  Ranked by Weighted Sum Model (WSM) matching percentage across real database records.
                 </p>
               </div>
 
@@ -776,7 +984,8 @@ export function FindIdealPropertyWizard({
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {results.map((rec) => {
                   const prop = rec.property
-                  const score = rec.overallScore || 0
+                  const score = Math.round(rec.score || rec.overallScore || 0)
+                  const criteria = rec.criteriaScores || rec.attributeScores || {}
                   const feedback = feedbackState[prop.id]
 
                   return (
@@ -796,6 +1005,7 @@ export function FindIdealPropertyWizard({
                           <div className="absolute top-3 right-3 bg-white/95 px-2.5 py-1 rounded-full text-xs font-extrabold text-[#0F2D4A] shadow-xs">
                             ₹ {prop.price.toLocaleString('en-IN')}
                             {prop.listing_type === 'rent' && <span className="text-[10px] text-gray-500 font-normal"> / mo</span>}
+                            {prop.listing_type === 'lease' && <span className="text-[10px] text-gray-500 font-normal"> / yr</span>}
                           </div>
                         </div>
 
@@ -822,17 +1032,17 @@ export function FindIdealPropertyWizard({
                             <p className="text-gray-600">{rec.explanation || 'Matches your required location and budget profile.'}</p>
                             
                             <div className="grid grid-cols-2 gap-1 pt-1 font-medium text-[10px]">
-                              <span className={rec.attributeScores?.location >= 65 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
-                                Location: {rec.attributeScores?.location >= 65 ? 'Matched ✓' : 'Partial'}
+                              <span className={criteria.location >= 65 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
+                                Location: {criteria.location >= 65 ? 'Matched ✓' : 'Partial'}
                               </span>
-                              <span className={rec.attributeScores?.budget >= 70 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
-                                Budget: {rec.attributeScores?.budget >= 70 ? 'Matched ✓' : 'Partial'}
+                              <span className={criteria.budget >= 70 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
+                                Budget: {criteria.budget >= 70 ? 'Matched ✓' : 'Partial'}
                               </span>
-                              <span className={rec.attributeScores?.bedrooms >= 70 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
-                                Bedrooms: {rec.attributeScores?.bedrooms >= 70 ? 'Matched ✓' : 'Adjusted'}
+                              <span className={criteria.bedrooms >= 70 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
+                                Bedrooms: {criteria.bedrooms >= 70 ? 'Matched ✓' : 'Adjusted'}
                               </span>
-                              <span className={rec.attributeScores?.amenities >= 50 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
-                                Amenities: {Math.round(rec.attributeScores?.amenities || 0)}%
+                              <span className={criteria.amenities >= 50 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
+                                Amenities: {Math.round(criteria.amenities || 0)}%
                               </span>
                             </div>
                           </div>
@@ -853,7 +1063,7 @@ export function FindIdealPropertyWizard({
                             onClick={() => setActiveChatProperty(prop)}
                             className="w-full font-bold text-xs gap-1"
                           >
-                            <MessageSquare className="w-3.5 h-3.5" /> Chat
+                            <MessageSquare className="w-3.5 h-3.5" /> Chat with Owner
                           </Button>
                         </div>
 
@@ -915,7 +1125,7 @@ export function FindIdealPropertyWizard({
                 })}
               </div>
             ) : (
-              /* EMPTY RESULTS STATE WITH RELAXATION PROMPT */
+              /* EMPTY RESULTS STATE WITH EXPLICIT PERMISSION CARD */
               <div className="bg-slate-50 p-8 rounded-3xl border border-gray-200 text-center space-y-4 max-w-xl mx-auto">
                 <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
                   <AlertCircle className="w-6 h-6" />
@@ -941,7 +1151,7 @@ export function FindIdealPropertyWizard({
                     onClick={() => handleFindProperties(undefined, true)}
                     className="w-full font-bold mt-2"
                   >
-                    Show Properties with Flexible Tolerance
+                    Relax Constraints & Re-rank
                   </Button>
                 </div>
               </div>

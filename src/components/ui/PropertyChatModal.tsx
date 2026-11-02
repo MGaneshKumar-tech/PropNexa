@@ -77,10 +77,10 @@ export function PropertyChatModal({
     if (!isOpen || !propertyId || !ownerId) return
 
     let isMounted = true
-    setIsLoading(true)
-    setErrorMsg(null)
 
     async function initConversation() {
+      setIsLoading(true)
+      setErrorMsg(null)
       try {
         const supabase = createClient()
         const { data: { user } } = await supabase.auth.getUser()
@@ -351,13 +351,13 @@ export function PropertyChatModal({
                   onClick={() => setInputText(`Hi ${ownerName}, is this property still available for ${propertyListingType}?`)}
                   className="text-[11px] bg-white border border-gray-200 hover:border-[#10B981] text-gray-700 px-3 py-1.5 rounded-full transition-all text-left shadow-2xs"
                 >
-                  "Is this property still available?"
+                  &quot;Is this property still available?&quot;
                 </button>
                 <button
                   onClick={() => setInputText(`Hello, I would like to schedule a visit to inspect the property in person.`)}
                   className="text-[11px] bg-white border border-gray-200 hover:border-[#10B981] text-gray-700 px-3 py-1.5 rounded-full transition-all text-left shadow-2xs"
                 >
-                  "I'd like to schedule a visit"
+                  &quot;I&apos;d like to schedule a visit&quot;
                 </button>
               </div>
             </div>

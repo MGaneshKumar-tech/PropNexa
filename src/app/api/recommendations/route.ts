@@ -13,8 +13,29 @@ export async function POST(request: NextRequest) {
     const supabase = await createClient()
     const body = await request.json()
 
+    // Extract requirement payload safely whether nested under 'requirements' or flat
+    const rawReq = body && typeof body === 'object' && body.requirements ? body.requirements : body || {}
+    const normalizedTxType = rawReq.transaction_type === 'buy' ? 'sale' : rawReq.transaction_type || 'rent'
+
+    const normalizedReq = {
+      title: rawReq.title || `Looking for ${rawReq.property_type || rawReq.category || 'property'} in ${rawReq.city || 'India'}`,
+      transaction_type: normalizedTxType,
+      category: rawReq.category || 'residential',
+      property_type: rawReq.property_type || '',
+      city: (rawReq.city || 'Chennai').trim(),
+      locality: (rawReq.locality || '').trim(),
+      min_budget: Math.max(0, Number(rawReq.min_budget) || 0),
+      max_budget: Math.max(1, Number(rawReq.max_budget) || 100000),
+      flexible_budget: Boolean(rawReq.flexible_budget),
+      bedrooms: Math.max(0, Number(rawReq.bedrooms) || 0),
+      bathrooms: Math.max(0, Number(rawReq.bathrooms) || 0),
+      min_area_sqft: Math.max(0, Number(rawReq.min_area_sqft) || 0),
+      amenities: Array.isArray(rawReq.amenities) ? rawReq.amenities : [],
+      is_active: rawReq.is_active !== undefined ? Boolean(rawReq.is_active) : true,
+    }
+
     // Validate requirement payload with Zod
-    const validation = propertyRequirementSchema.safeParse(body)
+    const validation = propertyRequirementSchema.safeParse(normalizedReq)
     if (!validation.success) {
       return NextResponse.json(
         { error: 'Invalid requirement payload', details: validation.error.format() },

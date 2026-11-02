@@ -89,6 +89,7 @@ export async function POST(request: NextRequest) {
         offer_amount: offerData.offer_amount,
         notes: offerData.notes || '',
         status: 'pending',
+        is_anonymous_consented: Boolean(offerData.is_anonymous_consented),
       })
       .select()
       .single()

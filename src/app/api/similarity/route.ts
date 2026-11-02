@@ -6,6 +6,108 @@ import {
   PropertyListing,
 } from '@/lib/algorithms/similarityDetection.ts'
 
+export async function GET(request: NextRequest) {
+  try {
+    const supabase = await createClient()
+    const { searchParams } = new URL(request.url)
+    const propertyId = searchParams.get('property_id')
+
+    if (!propertyId) {
+      return NextResponse.json({ error: 'property_id query parameter is required' }, { status: 400 })
+    }
+
+    // 1. Fetch target property
+    const { data: targetProp, error: targetErr } = await supabase
+      .from('properties')
+      .select('*, property_images(image_url, is_primary)')
+      .eq('id', propertyId)
+      .maybeSingle()
+
+    if (targetErr || !targetProp) {
+      return NextResponse.json({ error: 'Target property not found' }, { status: 404 })
+    }
+
+    // 2. Fetch candidate published properties excluding target
+    const { data: candidates, error: candErr } = await supabase
+      .from('properties')
+      .select('*, property_images(image_url, is_primary)')
+      .eq('status', 'published')
+      .neq('id', propertyId)
+      .limit(60)
+
+    if (candErr) {
+      return NextResponse.json({ error: candErr.message }, { status: 500 })
+    }
+
+    const propA: PropertyListing = {
+      id: targetProp.id,
+      title: targetProp.title,
+      category: targetProp.category,
+      sub_category: targetProp.sub_category,
+      listing_type: targetProp.listing_type,
+      price: Number(targetProp.price),
+      area_sqft: targetProp.area_sqft,
+      bedrooms: targetProp.bedrooms || 0,
+      bathrooms: targetProp.bathrooms || 0,
+      city: targetProp.city,
+      locality: targetProp.locality || '',
+      amenities: targetProp.amenities || [],
+      status: targetProp.status,
+    }
+
+    const scored = (candidates || []).map((cand: any) => {
+      const propB: PropertyListing = {
+        id: cand.id,
+        title: cand.title,
+        category: cand.category,
+        sub_category: cand.sub_category,
+        listing_type: cand.listing_type,
+        price: Number(cand.price),
+        area_sqft: cand.area_sqft,
+        bedrooms: cand.bedrooms || 0,
+        bathrooms: cand.bathrooms || 0,
+        city: cand.city,
+        locality: cand.locality || '',
+        amenities: cand.amenities || [],
+        status: cand.status,
+      }
+
+      const comparison = compareProperties(propA, propB)
+      const imgList = (cand.property_images as Array<{ image_url: string; is_primary?: boolean }>) || []
+      const primaryImg = imgList.find((img) => img.is_primary)?.image_url ||
+        imgList[0]?.image_url ||
+        'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80'
+
+      return {
+        id: cand.id,
+        title: cand.title,
+        price: Number(cand.price),
+        city: cand.city,
+        locality: cand.locality,
+        listing_type: cand.listing_type,
+        category: cand.category,
+        sub_category: cand.sub_category,
+        bedrooms: cand.bedrooms,
+        bathrooms: cand.bathrooms,
+        area_sqft: cand.area_sqft,
+        image_url: primaryImg,
+        similarityScore: comparison.overallSimilarity,
+        jaccardAmenityScore: Math.round(comparison.jaccardAmenityScore * 100),
+        attributeScores: comparison.attributeScores,
+        summary: comparison.summary,
+      }
+    })
+
+    scored.sort((a, b) => b.similarityScore - a.similarityScore)
+    const topSimilar = scored.slice(0, 4)
+
+    return NextResponse.json({ success: true, similarProperties: topSimilar })
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to retrieve similar properties'
+    return NextResponse.json({ error: msg }, { status: 500 })
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient()

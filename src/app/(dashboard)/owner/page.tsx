@@ -20,7 +20,9 @@ import {
   Pause,
   ArrowRight,
   MessageSquare,
-  AlertCircle
+  AlertCircle,
+  Edit3,
+  EyeOff
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -40,6 +42,7 @@ export interface OwnerPropertyItem {
   status: string
   verification_stage: string
   city: string
+  show_offers_and_interests?: boolean
 }
 
 export default function OwnerDashboardPage() {
@@ -83,7 +86,7 @@ export default function OwnerDashboardPage() {
           // 1. Fetch properties owned by user
           const { data: userProps } = await supabase
             .from('properties')
-            .select('id, title, category, sub_category, listing_type, price, verification_stage, status, city')
+            .select('id, title, category, sub_category, listing_type, price, verification_stage, status, city, show_offers_and_interests')
             .eq('owner_id', user.id)
             .order('created_at', { ascending: false })
 
@@ -98,6 +101,7 @@ export default function OwnerDashboardPage() {
               status: p.status,
               verification_stage: p.verification_stage,
               city: p.city,
+              show_offers_and_interests: Boolean(p.show_offers_and_interests),
             })))
 
             if (userProps.length > 0) {
@@ -206,6 +210,29 @@ export default function OwnerDashboardPage() {
       }
     } catch (err) {
       console.error('Failed to transition listing status:', err)
+    }
+  }
+
+  // Offer & Interest Transparency Toggle
+  const handleToggleTransparency = async (propertyId: string, currentVal: boolean) => {
+    try {
+      const nextVal = !currentVal
+      const res = await fetch('/api/properties', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          property_id: propertyId,
+          show_offers_and_interests: nextVal,
+        }),
+      })
+
+      if (res.ok) {
+        setListings((prev) =>
+          prev.map((p) => (p.id === propertyId ? { ...p, show_offers_and_interests: nextVal } : p))
+        )
+      }
+    } catch (err) {
+      console.error('Failed to toggle transparency:', err)
     }
   }
 
@@ -547,7 +574,36 @@ export default function OwnerDashboardPage() {
                       ₹{prop.price.toLocaleString('en-IN')}
                     </div>
 
+                    {/* Customer Offers & Interests Transparency Setting */}
+                    <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-gray-100 text-xs">
+                      <div className="flex items-center gap-1.5 font-medium text-gray-700">
+                        {prop.show_offers_and_interests ? (
+                          <Eye className="w-3.5 h-3.5 text-[#10B981]" />
+                        ) : (
+                          <EyeOff className="w-3.5 h-3.5 text-gray-400" />
+                        )}
+                        <span>Public Offers & Interests:</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTransparency(prop.id, Boolean(prop.show_offers_and_interests))}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold transition-all cursor-pointer ${
+                          prop.show_offers_and_interests
+                            ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                            : 'bg-gray-200 text-gray-600 hover:bg-gray-300'
+                        }`}
+                      >
+                        {prop.show_offers_and_interests ? 'Visible (On)' : 'Hidden (Off)'}
+                      </button>
+                    </div>
+
                     <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-100 text-xs">
+                      <Link href={`/owner/create-listing?edit=${prop.id}`}>
+                        <Button variant="outline" size="sm" className="font-bold gap-1 text-[#0F2D4A] hover:bg-slate-100">
+                          <Edit3 className="w-3 h-3 text-[#10B981]" /> Edit Listing
+                        </Button>
+                      </Link>
+
                       {prop.status === 'published' ? (
                         <Button
                           onClick={() => handleUpdateListingStatus(prop.id, 'paused')}
@@ -581,7 +637,7 @@ export default function OwnerDashboardPage() {
 
                       <Link href={`/property/${prop.id}`}>
                         <Button variant="outline" size="sm" className="font-bold">
-                          View Listing
+                          View
                         </Button>
                       </Link>
                     </div>

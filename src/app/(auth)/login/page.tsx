@@ -136,6 +136,13 @@ function LoginForm() {
           </div>
         </div>
 
+        {searchParams.get('verified') && (
+          <div className="flex items-center gap-2 bg-emerald-50 text-[#10B981] p-3 rounded-xl border border-emerald-200 text-xs font-semibold">
+            <ShieldCheck className="w-4 h-4 shrink-0 text-[#10B981]" />
+            <span>Email verification completed! Please enter your credentials to sign in.</span>
+          </div>
+        )}
+
         {errorMsg && (
           <div className="flex items-center gap-2 bg-rose-50 text-rose-700 p-3 rounded-xl border border-rose-200 text-xs">
             <AlertCircle className="w-4 h-4 shrink-0" />
