@@ -1058,7 +1058,7 @@ export default function AdminDashboardPage() {
               )}
 
               <p className="text-[11px] text-gray-500 italic pt-1 border-t border-gray-100">
-                Notice: Information submitted by owner. PropNexa provides algorithmic matching and does not guarantee legal title or deed validity.
+                Notice: OCR extracts document text and highlights possible inconsistencies. It does not establish document authenticity, legal ownership or property verification. Information submitted by owner.
               </p>
 
               <div className="flex items-center justify-between pt-2 border-t border-gray-100">

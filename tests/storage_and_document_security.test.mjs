@@ -81,3 +81,4 @@ test('Storage Security: Path sanitizer removes directory traversal payloads', ()
   assert.ok(path.startsWith('user-123/prop-456/'))
   assert.ok(path.endsWith('.pdf'))
 })
+

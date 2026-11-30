@@ -111,9 +111,9 @@ export default function VerificationProcessPage() {
         <div className="bg-amber-50 border border-amber-200 p-5 rounded-2xl flex items-start gap-3 text-xs text-amber-800">
           <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <span className="font-bold block text-amber-900">Legal Disclaimer</span>
+            <span className="font-bold block text-amber-900">Legal Disclaimer & Document Limitation</span>
             <p>
-              PropNexa verification is a administrative evidence check and anti-fraud decision support system. It does not replace formal legal title opinions or government sub-registrar office registration procedures.
+              OCR extracts document text and highlights possible inconsistencies. It does not establish document authenticity, legal ownership or property verification. PropNexa verification is an administrative evidence check and anti-fraud decision support system, and does not replace formal legal title opinions or government sub-registrar office registration procedures.
             </p>
           </div>
         </div>

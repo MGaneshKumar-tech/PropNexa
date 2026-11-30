@@ -48,12 +48,21 @@ CREATE POLICY "Admins can read all recommendation feedback"
 
 -- 2. ENHANCED CONCURRENCY-SAFE VISIT BOOKING TRIGGER (WITH 3-HOUR OWNER BUFFER)
 CREATE OR REPLACE FUNCTION public.check_visit_booking_overlap()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER 
+LANGUAGE plpgsql 
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
 DECLARE
     conflict_count INTEGER;
 BEGIN
     -- Applied only to active booking states ('pending', 'confirmed')
     IF NEW.status IN ('pending', 'confirmed') THEN
+        -- Concurrency guard: Serialize concurrent booking validations per owner
+        IF NEW.owner_id IS NOT NULL THEN
+            PERFORM pg_advisory_xact_lock(hashtext('visit_owner_' || NEW.owner_id::text));
+        END IF;
+
         -- Check 1: Same property interval overlap (StartA < EndB AND StartB < EndA)
         SELECT COUNT(*) INTO conflict_count
         FROM public.visit_bookings
@@ -85,7 +94,7 @@ BEGIN
     NEW.updated_at = NOW();
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 -- Re-attach trigger
 DROP TRIGGER IF EXISTS trg_check_visit_booking_overlap ON public.visit_bookings;

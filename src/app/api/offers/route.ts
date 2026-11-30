@@ -173,6 +173,11 @@ export async function PATCH(request: NextRequest) {
       }
       nextStatus = 'countered'
       updates.counter_amount = counter_amount
+    } else if (action === 'update_consent' || action === 'toggle_consent' || action === 'withdraw_consent') {
+      if (!isCustomer && !isAdmin) {
+        return NextResponse.json({ error: 'Only the submitting customer can update public transparency consent for this offer' }, { status: 403 })
+      }
+      updates.is_anonymous_consented = action === 'withdraw_consent' ? false : Boolean(body.is_anonymous_consented)
     } else {
       return NextResponse.json({ error: `Unsupported offer action: ${action}` }, { status: 400 })
     }

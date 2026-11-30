@@ -31,13 +31,16 @@ export function Footer() {
                 <Link href="/explore" className="hover:text-white transition-colors">Explore Properties</Link>
               </li>
               <li>
+                <Link href="/explore?wizard=open" className="hover:text-white transition-colors">Find My Ideal Property</Link>
+              </li>
+              <li>
                 <Link href="/how-it-works" className="hover:text-white transition-colors">How It Works</Link>
               </li>
               <li>
-                <Link href="/verification-process" className="hover:text-white transition-colors">Verification Pipeline</Link>
+                <Link href="/help" className="hover:text-white transition-colors">Help & Support</Link>
               </li>
               <li>
-                <Link href="/faq" className="hover:text-white transition-colors">Frequently Asked Questions</Link>
+                <Link href="/contact" className="hover:text-white transition-colors">Contact Us</Link>
               </li>
             </ul>
           </div>

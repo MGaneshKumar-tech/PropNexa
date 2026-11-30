@@ -327,7 +327,7 @@ export default function OwnerDashboardPage() {
             </Badge>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Owner & NRI Dashboard</h1>
             <p className="text-xs sm:text-sm text-slate-300">
-              Manage your real-estate portfolio, explore reverse matching seeker requirements, and track visit appointments.
+              Manage your real-estate portfolio, connect with interested customers matching your listings, and track visit appointments.
             </p>
           </div>
 
@@ -348,7 +348,7 @@ export default function OwnerDashboardPage() {
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <TrendingUp className="w-4 h-4" /> Analytics & Views
+            <TrendingUp className="w-4 h-4" /> Your Activity & Views
           </button>
 
           <button
@@ -373,7 +373,7 @@ export default function OwnerDashboardPage() {
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <Scale className="w-4 h-4" /> Reverse Matching
+            <Scale className="w-4 h-4" /> Interested Customers
           </button>
 
           <button
@@ -406,7 +406,7 @@ export default function OwnerDashboardPage() {
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <MessageSquare className="w-4 h-4" /> Messages & Inquiries ({inquiriesList.length})
+            <MessageSquare className="w-4 h-4" /> Customer Enquiries & Messages ({inquiriesList.length})
           </button>
         </div>
 
@@ -551,8 +551,26 @@ export default function OwnerDashboardPage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {listings.map((prop) => (
+            {listings.length === 0 ? (
+              <Card className="border-dashed border-2 border-gray-200 p-12 text-center space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-[#10B981] flex items-center justify-center mx-auto">
+                  <Building2 className="w-8 h-8" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-lg font-bold text-[#0F2D4A]">No Properties Listed Yet</h3>
+                  <p className="text-xs text-gray-500 max-w-sm mx-auto">
+                    You have not added any properties to your portfolio. Create your first listing to start receiving inquiries, offers, and visit appointments.
+                  </p>
+                </div>
+                <Link href="/owner/create-listing">
+                  <Button variant="secondary" className="font-bold gap-1.5 shadow-sm">
+                    <Plus className="w-4 h-4" /> Add Your First Property
+                  </Button>
+                </Link>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {listings.map((prop) => (
                 <Card key={prop.id} className="border-gray-200 shadow-xs flex flex-col justify-between">
                   <CardHeader className="space-y-1">
                     <div className="flex items-center justify-between">
@@ -645,48 +663,63 @@ export default function OwnerDashboardPage() {
                 </Card>
               ))}
             </div>
+          )}
           </div>
         )}
 
-        {/* TAB 3: REVERSE MATCHING */}
+        {/* TAB 3: INTERESTED CUSTOMERS */}
         {activeTab === 'matching' && (
           <div className="space-y-6">
             <Card>
               <CardHeader>
                 <CardTitle className="text-base text-[#0F2D4A] flex items-center gap-2">
-                  <Scale className="w-5 h-5 text-[#10B981]" /> Reverse Requirement Matching Engine
+                  <Scale className="w-5 h-5 text-[#10B981]" /> Interested Customers (Demand Matching)
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Select your property to evaluate matching customer requirements using the Weighted Sum Model (WSM)
+                  Discover prospective buyers and tenants whose requirements match your property specifications.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
-                  <select
-                    value={selectedPropForMatch}
-                    onChange={(e) => {
-                      setSelectedPropForMatch(e.target.value)
-                      handleFetchReverseMatches(e.target.value)
-                    }}
-                    className="p-2.5 border border-gray-200 rounded-xl text-xs font-semibold bg-white w-full sm:w-auto"
-                  >
-                    {listings.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.title} (₹{p.price.toLocaleString()})
-                      </option>
-                    ))}
-                  </select>
+                {listings.length === 0 ? (
+                  <div className="p-8 text-center space-y-3">
+                    <Scale className="w-8 h-8 text-gray-300 mx-auto" />
+                    <p className="text-xs text-gray-500">No properties available for matching. List your first property to view matching customer requirements.</p>
+                    <Link href="/owner/create-listing">
+                      <Button variant="outline" size="sm" className="font-bold">
+                        <Plus className="w-3.5 h-3.5 mr-1 text-[#10B981]" /> Add Property
+                      </Button>
+                    </Link>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+                      <select
+                        value={selectedPropForMatch}
+                        onChange={(e) => {
+                          setSelectedPropForMatch(e.target.value)
+                          handleFetchReverseMatches(e.target.value)
+                        }}
+                        className="p-2.5 border border-gray-200 rounded-xl text-xs font-semibold bg-white w-full sm:w-auto"
+                      >
+                        {listings.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title} (₹{p.price.toLocaleString()})
+                          </option>
+                        ))}
+                      </select>
 
-                  <Button
-                    onClick={() => handleFetchReverseMatches(selectedPropForMatch)}
-                    variant="primary"
-                    size="sm"
-                    disabled={isLoadingMatches || !selectedPropForMatch}
-                    className="font-bold"
-                  >
-                    {isLoadingMatches ? 'Evaluating Requirements...' : 'Compute Matches'}
-                  </Button>
-                </div>
+                      <Button
+                        onClick={() => handleFetchReverseMatches(selectedPropForMatch)}
+                        variant="primary"
+                        size="sm"
+                        disabled={isLoadingMatches || !selectedPropForMatch}
+                        className="font-bold"
+                      >
+                        {isLoadingMatches ? 'Evaluating Requirements...' : 'Compute Matches'}
+                      </Button>
+                    </div>
+                  </>
+                )}
 
                 {matchingRequirements.length > 0 ? (
                   <div className="space-y-3 pt-2">

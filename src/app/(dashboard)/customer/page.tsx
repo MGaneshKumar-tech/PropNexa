@@ -363,7 +363,7 @@ export default function CustomerDashboardPage() {
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <Scale className="w-4 h-4" /> MCDM Recommendations ({recommendations.length})
+            <Scale className="w-4 h-4" /> Recommended Properties ({recommendations.length})
           </button>
 
           <button
@@ -418,7 +418,7 @@ export default function CustomerDashboardPage() {
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <MessageSquare className="w-4 h-4" /> Messages & Chat ({inquiriesList.length})
+            <MessageSquare className="w-4 h-4" /> Customer Enquiries & Messages ({inquiriesList.length})
           </button>
         </div>
 
@@ -547,51 +547,73 @@ export default function CustomerDashboardPage() {
               </Button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {requirements.map((req) => (
-                <Card key={req.id} className="border-gray-200 shadow-xs">
-                  <CardHeader className="flex flex-row items-start justify-between pb-2">
-                    <div>
-                      <CardTitle className="text-sm font-bold text-[#0F2D4A]">{req.title}</CardTitle>
-                      <CardDescription className="text-xs">
-                        {req.city} {req.locality ? `(${req.locality})` : ''} • {req.transaction_type.toUpperCase()}
-                      </CardDescription>
-                    </div>
-                    <button
-                      onClick={() => handleDeleteRequirement(req.id)}
-                      className="text-gray-400 hover:text-rose-600 transition-colors"
-                      title="Delete requirement"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </CardHeader>
-                  <CardContent className="space-y-3 text-xs">
-                    <div className="flex justify-between p-2 bg-slate-50 rounded">
-                      <span className="text-gray-500">Max Budget:</span>
-                      <span className="font-bold">₹{req.max_budget.toLocaleString()} {req.flexible_budget ? '(Flexible)' : '(Strict)'}</span>
-                    </div>
-                    <div className="flex justify-between p-2 bg-slate-50 rounded">
-                      <span className="text-gray-500">Bedrooms:</span>
-                      <span className="font-bold">{req.bedrooms} BHK</span>
-                    </div>
-                    <div className="flex justify-end pt-2">
-                      <Button
-                        onClick={() => {
-                          setSelectedReqForRecs(req.id)
-                          fetchRecommendationsForRequirement(req)
-                          setActiveTab('recommendations')
-                        }}
-                        variant="outline"
-                        size="sm"
-                        className="font-bold gap-1 text-[#10B981]"
+            {requirements.length === 0 ? (
+              <Card className="border-dashed border-2 border-gray-200 p-10 text-center space-y-4">
+                <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-[#10B981] flex items-center justify-center mx-auto">
+                  <FileCheck className="w-7 h-7" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-bold text-[#0F2D4A]">No Saved Requirements Yet</h3>
+                  <p className="text-xs text-gray-500 max-w-sm mx-auto">
+                    Create a requirement profile to get personalized property matching scores and notifications when matching properties appear.
+                  </p>
+                </div>
+                <Button
+                  onClick={() => setIsRequirementModalOpen(true)}
+                  variant="secondary"
+                  size="sm"
+                  className="font-bold gap-1.5"
+                >
+                  <Plus className="w-4 h-4" /> Add Property Requirement
+                </Button>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {requirements.map((req) => (
+                  <Card key={req.id} className="border-gray-200 shadow-xs">
+                    <CardHeader className="flex flex-row items-start justify-between pb-2">
+                      <div>
+                        <CardTitle className="text-sm font-bold text-[#0F2D4A]">{req.title}</CardTitle>
+                        <CardDescription className="text-xs">
+                          {req.city} {req.locality ? `(${req.locality})` : ''} • {req.transaction_type.toUpperCase()}
+                        </CardDescription>
+                      </div>
+                      <button
+                        onClick={() => handleDeleteRequirement(req.id)}
+                        className="text-gray-400 hover:text-rose-600 transition-colors"
+                        title="Delete requirement"
                       >
-                        <Scale className="w-3.5 h-3.5" /> View Matched Listings
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-xs">
+                      <div className="flex justify-between p-2 bg-slate-50 rounded">
+                        <span className="text-gray-500">Max Budget:</span>
+                        <span className="font-bold">₹{req.max_budget.toLocaleString()} {req.flexible_budget ? '(Flexible)' : '(Strict)'}</span>
+                      </div>
+                      <div className="flex justify-between p-2 bg-slate-50 rounded">
+                        <span className="text-gray-500">Bedrooms:</span>
+                        <span className="font-bold">{req.bedrooms} BHK</span>
+                      </div>
+                      <div className="flex justify-end pt-2">
+                        <Button
+                          onClick={() => {
+                            setSelectedReqForRecs(req.id)
+                            fetchRecommendationsForRequirement(req)
+                            setActiveTab('recommendations')
+                          }}
+                          variant="outline"
+                          size="sm"
+                          className="font-bold gap-1 text-[#10B981]"
+                        >
+                          <Scale className="w-3.5 h-3.5" /> View Matched Listings
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

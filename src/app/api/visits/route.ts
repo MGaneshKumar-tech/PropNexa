@@ -204,15 +204,19 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (insertError) {
-      if (insertError.message.includes('Booking conflict detected')) {
-        return NextResponse.json({ error: insertError.message, conflict: true }, { status: 409 })
+      if (
+        insertError.message.includes('Booking conflict detected') ||
+        insertError.message.includes('Three-hour buffer conflict') ||
+        insertError.message.includes('3-hour')
+      ) {
+        return NextResponse.json({ error: insertError.message, conflict: true, buffer_conflict: true }, { status: 409 })
       }
       return NextResponse.json({ error: insertError.message }, { status: 500 })
     }
 
     // Create alert notification for owner
     await supabase.from('notifications').insert({
-      user_id: bookingData.owner_id,
+      user_id: targetOwnerId,
       title: 'New Visit Request',
       message: `A customer has requested a property visit for ${new Date(bookingData.start_time).toLocaleString()}.`,
       link: '/owner?tab=visits',
@@ -286,8 +290,12 @@ export async function PATCH(request: NextRequest) {
       .single()
 
     if (updateErr) {
-      if (updateErr.message.includes('Booking conflict detected')) {
-        return NextResponse.json({ error: updateErr.message, conflict: true }, { status: 409 })
+      if (
+        updateErr.message.includes('Booking conflict detected') ||
+        updateErr.message.includes('Three-hour buffer conflict') ||
+        updateErr.message.includes('3-hour')
+      ) {
+        return NextResponse.json({ error: updateErr.message, conflict: true, buffer_conflict: true }, { status: 409 })
       }
       return NextResponse.json({ error: updateErr.message }, { status: 500 })
     }

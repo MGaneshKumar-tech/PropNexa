@@ -600,12 +600,17 @@ export default function PropertyDetailPage() {
                       </div>
                     </div>
 
-                    {/* Anonymous Active Offers List (Sorted Descending) */}
+                    {/* Private Active Offers List (Sorted Descending) */}
                     {transparencyData.anonymous_offers && transparencyData.anonymous_offers.length > 0 ? (
                       <div className="space-y-2 pt-2 border-t border-gray-100">
-                        <span className="text-xs font-bold text-[#0F2D4A] block">
-                          Active Anonymous Offers (Highest to Lowest):
-                        </span>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#0F2D4A] block">
+                            Active Private Offers (Highest to Lowest):
+                          </span>
+                          <span className="text-[10px] text-gray-400">
+                            Consented anonymous display
+                          </span>
+                        </div>
                         <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                           {transparencyData.anonymous_offers.map((offer) => (
                             <div

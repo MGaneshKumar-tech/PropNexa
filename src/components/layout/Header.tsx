@@ -79,11 +79,11 @@ export function Header() {
           </Link>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center space-x-8 text-sm font-semibold text-gray-700">
+          <nav className="hidden md:flex items-center space-x-6 text-sm font-semibold text-gray-700">
             <Link
               href="/explore"
               className={`flex items-center gap-1.5 transition-colors ${
-                isActive('/explore') ? 'text-[#10B981] font-bold' : 'hover:text-[#10B981]'
+                isActive('/explore') && !pathname.includes('wizard') ? 'text-[#10B981] font-bold' : 'hover:text-[#10B981]'
               }`}
             >
               <Building2 className={`w-4 h-4 ${isActive('/explore') ? 'text-[#10B981]' : 'text-[#0F2D4A]'}`} />
@@ -91,13 +91,11 @@ export function Header() {
             </Link>
 
             <Link
-              href="/verification-process"
-              className={`flex items-center gap-1.5 transition-colors ${
-                isActive('/verification-process') ? 'text-[#10B981] font-bold' : 'hover:text-[#10B981]'
-              }`}
+              href="/explore?wizard=open"
+              className="flex items-center gap-1.5 text-[#0F2D4A] hover:text-[#10B981] transition-colors"
             >
-              <ShieldCheck className={`w-4 h-4 ${isActive('/verification-process') ? 'text-[#10B981]' : 'text-[#10B981]'}`} />
-              Verification Process
+              <Sparkles className="w-4 h-4 text-[#10B981]" />
+              Find My Ideal Property
             </Link>
 
             <Link 
@@ -108,17 +106,24 @@ export function Header() {
             </Link>
 
             <Link 
-              href="/faq" 
-              className={`transition-colors ${isActive('/faq') ? 'text-[#10B981] font-bold' : 'hover:text-[#10B981]'}`}
-            >
-              FAQ
-            </Link>
-
-            <Link 
               href="/about" 
               className={`transition-colors ${isActive('/about') ? 'text-[#10B981] font-bold' : 'hover:text-[#10B981]'}`}
             >
               About
+            </Link>
+
+            <Link 
+              href="/help" 
+              className={`transition-colors ${isActive('/help') || isActive('/faq') ? 'text-[#10B981] font-bold' : 'hover:text-[#10B981]'}`}
+            >
+              Help & Support
+            </Link>
+
+            <Link 
+              href="/contact" 
+              className={`transition-colors ${isActive('/contact') ? 'text-[#10B981] font-bold' : 'hover:text-[#10B981]'}`}
+            >
+              Contact Us
             </Link>
           </nav>
 
@@ -234,11 +239,11 @@ export function Header() {
             Explore Properties
           </Link>
           <Link
-            href="/verification-process"
+            href="/explore?wizard=open"
             onClick={() => setIsMobileMenuOpen(false)}
-            className={`block py-2 text-base font-bold ${isActive('/verification-process') ? 'text-[#10B981]' : 'text-[#0F2D4A]'}`}
+            className="block py-2 text-base font-bold text-[#10B981]"
           >
-            Verification Process
+            Find My Ideal Property
           </Link>
           <Link
             href="/how-it-works"
@@ -248,18 +253,25 @@ export function Header() {
             How It Works
           </Link>
           <Link
-            href="/faq"
-            onClick={() => setIsMobileMenuOpen(false)}
-            className={`block py-2 text-base font-bold ${isActive('/faq') ? 'text-[#10B981]' : 'text-[#0F2D4A]'}`}
-          >
-            FAQ
-          </Link>
-          <Link
             href="/about"
             onClick={() => setIsMobileMenuOpen(false)}
             className={`block py-2 text-base font-bold ${isActive('/about') ? 'text-[#10B981]' : 'text-[#0F2D4A]'}`}
           >
             About PropNexa
+          </Link>
+          <Link
+            href="/help"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className={`block py-2 text-base font-bold ${isActive('/help') || isActive('/faq') ? 'text-[#10B981]' : 'text-[#0F2D4A]'}`}
+          >
+            Help & Support
+          </Link>
+          <Link
+            href="/contact"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className={`block py-2 text-base font-bold ${isActive('/contact') ? 'text-[#10B981]' : 'text-[#0F2D4A]'}`}
+          >
+            Contact Us
           </Link>
 
           {/* Quick Workspaces in Mobile Drawer */}
