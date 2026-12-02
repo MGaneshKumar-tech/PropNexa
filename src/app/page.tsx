@@ -27,60 +27,17 @@ import {
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonVariants } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { PropertyCard, PropertyItem } from '@/components/ui/PropertyCard'
+import { FeaturedListingsSection } from '@/components/ui/FeaturedListingsSection'
+import { ScrollReveal } from '@/components/ui/ScrollReveal'
 
 export const metadata: Metadata = {
-  title: 'PropNexa — Intelligent Property Recommendation and Requirement Matching System',
-  description: 'Multi-Criteria Decision-Making (MCDM) property recommendations, reverse matching, Jaccard similarity duplicate screening, and conflict-free visit scheduling.',
+  title: 'PropNexa — Intelligent Property Discovery & Document Analysis Platform',
+  description: 'Multi-Criteria Decision-Making (MCDM) property recommendations, reverse matching, OCR document analysis, Jaccard similarity screening, and conflict-free visit scheduling.',
 }
-
-const FEATURED_PROPERTIES: PropertyItem[] = [
-  {
-    id: 'prop-1',
-    title: 'Modern 3BHK Apartment with Sea View',
-    category: 'residential',
-    sub_category: 'Apartment',
-    listing_type: 'rent',
-    price: 45000,
-    area_sqft: 1850,
-    bedrooms: 3,
-    bathrooms: 3,
-    city: 'Chennai',
-    verification_stage: 'Approved & Listed',
-    image_url: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    id: 'prop-2',
-    title: 'Prime Commercial Office Space in Tech Hub',
-    category: 'commercial',
-    sub_category: 'Office',
-    listing_type: 'lease',
-    price: 120000,
-    area_sqft: 3400,
-    bedrooms: 0,
-    bathrooms: 2,
-    city: 'Bangalore',
-    verification_stage: 'Approved & Listed',
-    image_url: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    id: 'prop-3',
-    title: 'Gated Villa Plot with Clear Patta Title',
-    category: 'land',
-    sub_category: 'Plot',
-    listing_type: 'sale',
-    price: 6500000,
-    area_sqft: 2400,
-    bedrooms: 0,
-    bathrooms: 0,
-    city: 'Coimbatore',
-    verification_stage: 'Approved & Listed',
-    image_url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80',
-  },
-]
 
 export default function HomePage() {
   return (
@@ -126,14 +83,13 @@ export default function HomePage() {
                       </div>
                     </div>
 
-                    <div className="relative">
+                      <div className="relative">
                       <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 ml-1">Category</label>
                       <select name="category" className="w-full text-xs bg-gray-50 rounded-xl px-3 py-2 border border-gray-200 focus:outline-none text-gray-800 font-medium cursor-pointer">
                         <option value="all">All Categories</option>
                         <option value="residential">Residential</option>
                         <option value="commercial">Commercial</option>
                         <option value="land">Plots & Land</option>
-                        <option value="warehouse">Warehouse</option>
                       </select>
                     </div>
 
@@ -153,11 +109,16 @@ export default function HomePage() {
                       <Search className="w-5 h-5" />
                       Search Properties
                     </Button>
-                    <Link href="/how-it-works">
-                      <Button type="button" variant="outline" size="lg" className="font-bold border-[#0F2D4A]/20 text-[#0F2D4A] gap-1.5">
-                        <SlidersHorizontal className="w-4 h-4 text-[#10B981]" />
-                        Algorithm Sandbox
-                      </Button>
+                    <Link
+                      href="/how-it-works"
+                      className={buttonVariants({
+                        variant: 'outline',
+                        size: 'lg',
+                        className: 'font-bold border-[#0F2D4A]/20 text-[#0F2D4A] gap-1.5',
+                      })}
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-[#10B981]" />
+                      Algorithm Sandbox
                     </Link>
                   </div>
                 </form>
@@ -181,84 +142,86 @@ export default function HomePage() {
 
               {/* Right Column: Interactive Algorithmic Matching Preview */}
               <div className="lg:col-span-5 relative">
-                <div className="relative mx-auto max-w-md lg:max-w-none">
-                  <div className="absolute -inset-1 rounded-3xl bg-gradient-to-r from-[#10B981] to-[#0F2D4A] opacity-15 blur-xl" />
-                  
-                  <div className="relative bg-white rounded-3xl p-6 shadow-2xl border border-gray-100 space-y-6">
-                    <div className="flex items-center justify-between">
-                      <Badge variant="mint" className="gap-1 font-bold">
-                        <Sparkles className="w-3.5 h-3.5 text-[#10B981]" />
-                        94% Preference Match
-                      </Badge>
-                      <span className="text-[11px] text-gray-400 font-mono font-bold">WSM-RANK #1</span>
-                    </div>
-
-                    <div className="relative h-52 rounded-2xl overflow-hidden bg-slate-100">
-                      <img 
-                        src="https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80" 
-                        alt="Featured Luxury Property"
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent z-10" />
-                      <div className="absolute top-3 right-3 z-20 bg-white/95 backdrop-blur-md px-3 py-1 rounded-full text-xs font-extrabold text-[#0F2D4A]">
-                        ₹ 45,000 / mo
+                <ScrollReveal delayMs={120}>
+                  <div className="relative mx-auto max-w-md lg:max-w-none">
+                    <div className="absolute -inset-1 rounded-3xl bg-gradient-to-r from-[#10B981] to-[#0F2D4A] opacity-15 blur-xl" />
+                    
+                    <div className="relative bg-white rounded-3xl p-6 shadow-2xl border border-gray-100 space-y-5">
+                      <div className="flex items-center justify-between">
+                        <Badge variant="mint" className="gap-1 font-bold">
+                          <Sparkles className="w-3.5 h-3.5 text-[#10B981]" />
+                          Illustrative WSM Preview
+                        </Badge>
+                        <span className="text-[11px] text-gray-400 font-mono font-bold">MCDM WEIGHTS: 100%</span>
                       </div>
-                      <div className="absolute bottom-3 left-3 z-20 text-white">
-                        <p className="text-base font-extrabold">Executive 3BHK Sea-Facing Apartment</p>
-                        <p className="text-xs text-slate-200 flex items-center gap-1 mt-0.5">
-                          <MapPin className="w-3.5 h-3.5 text-[#10B981]" /> Adyar, Chennai
+
+                      <div className="bg-gradient-to-br from-[#0F2D4A] to-[#17426B] rounded-2xl p-5 text-white space-y-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#10B981] block">
+                          Deterministic Multi-Criteria Scoring
+                        </span>
+                        <p className="text-lg font-extrabold leading-snug">
+                          Transparent Weighted Sum Ranking on Live Listings
+                        </p>
+                        <p className="text-xs text-slate-300">
+                          Every published property is evaluated across 5 transparent criteria without opaque AI black boxes.
                         </p>
                       </div>
-                    </div>
 
-                    {/* MCDM Evaluation Breakdown */}
-                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-2.5 text-xs">
-                      <div className="font-bold text-[#0F2D4A] flex items-center justify-between">
-                        <span className="flex items-center gap-1.5">
-                          <SlidersHorizontal className="w-4 h-4 text-[#10B981]" />
-                          Multi-Criteria Decision Breakdown
-                        </span>
-                        <span className="text-[#10B981] font-extrabold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                          WSM Total: 94 / 100
+                      {/* MCDM Evaluation Breakdown */}
+                      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-2.5 text-xs">
+                        <div className="font-bold text-[#0F2D4A] flex items-center justify-between">
+                          <span className="flex items-center gap-1.5">
+                            <SlidersHorizontal className="w-4 h-4 text-[#10B981]" />
+                            Configured WSM Criteria
+                          </span>
+                          <span className="text-[#10B981] font-extrabold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                            Total: 100%
+                          </span>
+                        </div>
+                        <div className="space-y-1.5 pt-1 text-gray-600 font-medium">
+                          <div className="flex items-center justify-between">
+                            <span className="flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" /> Location (City & Locality)
+                            </span>
+                            <span className="font-bold text-gray-900">Weight 30%</span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" /> Budget Fit
+                            </span>
+                            <span className="font-bold text-gray-900">Weight 30%</span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" /> Property Type
+                            </span>
+                            <span className="font-bold text-gray-900">Weight 15%</span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" /> Bedrooms
+                            </span>
+                            <span className="font-bold text-gray-900">Weight 15%</span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" /> Amenities Overlap
+                            </span>
+                            <span className="font-bold text-gray-900">Weight 10%</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Booking Safety Footer */}
+                      <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100">
+                        <span className="text-gray-500 font-medium">Visit Scheduling Guard:</span>
+                        <span className="font-extrabold bg-emerald-50 text-[#10B981] px-2.5 py-1 rounded-lg flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" /> 180-Min Owner Buffer
                         </span>
                       </div>
-                      <div className="space-y-1.5 pt-1 text-gray-600 font-medium">
-                        <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" /> Location (Weight 30%)
-                          </span>
-                          <span className="font-bold text-gray-900">30.0 / 30 (Exact Locality)</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" /> Budget (Weight 30%)
-                          </span>
-                          <span className="font-bold text-gray-900">30.0 / 30 (Within Budget)</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" /> Bedrooms (Weight 15%)
-                          </span>
-                          <span className="font-bold text-gray-900">15.0 / 15 (3 BHK Exact)</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="flex items-center gap-1.5">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-amber-500" /> Amenities (Weight 10%)
-                          </span>
-                          <span className="font-bold text-gray-900">8.0 / 10 (4/5 Matched)</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Booking Safety Footer */}
-                    <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100">
-                      <span className="text-gray-500 font-medium">Visit Scheduling Guard:</span>
-                      <span className="font-extrabold text-[#0F2D4A] bg-emerald-50 text-[#10B981] px-2.5 py-1 rounded-lg flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" /> Conflict-Free Slot Guaranteed
-                      </span>
                     </div>
                   </div>
-                </div>
+                </ScrollReveal>
               </div>
 
             </div>
@@ -418,11 +381,12 @@ export default function HomePage() {
             </div>
 
             <div className="mt-12 text-center">
-              <Link href="/how-it-works">
-                <Button variant="secondary" size="lg" className="font-bold gap-2 shadow-lg">
-                  <SlidersHorizontal className="w-4 h-4" />
-                  Test Live Algorithm Sandbox on /how-it-works
-                </Button>
+              <Link
+                href="/how-it-works"
+                className={buttonVariants({ variant: 'secondary', size: 'lg', className: 'font-bold gap-2 shadow-lg' })}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                Test Live Algorithm Sandbox on /how-it-works
               </Link>
             </div>
           </div>
@@ -494,7 +458,7 @@ export default function HomePage() {
                   <CardDescription className="text-xs">Industrial Storage, Fulfillment Hubs, and Logistics Yards.</CardDescription>
                 </CardHeader>
                 <CardContent className="pt-0">
-                  <Link href="/explore?category=warehouse" className="text-xs font-bold text-[#0F2D4A] group-hover:text-[#10B981] flex items-center gap-1">
+                  <Link href="/explore?category=commercial&sub_category=Warehouse" className="text-xs font-bold text-[#0F2D4A] group-hover:text-[#10B981] flex items-center gap-1">
                     Explore Warehouses <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </CardContent>
@@ -503,29 +467,28 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* FEATURED PROPERTIES PREVIEW */}
+        {/* FEATURED PROPERTIES PREVIEW (LIVE DATABASE ONLY) */}
         <section className="py-16 bg-white border-b border-gray-100">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
-              <div>
-                <Badge variant="mint" className="mb-2">Available Properties</Badge>
-                <h2 className="text-3xl font-extrabold text-[#0F2D4A]">Featured Property Listings</h2>
-                <p className="text-sm text-gray-600 mt-1">
-                  Listing information submitted by property owners with specifications and photos.
-                </p>
-              </div>
-              <Link href="/explore">
-                <Button variant="outline" size="sm" className="font-bold gap-1.5">
+            <ScrollReveal>
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
+                <div>
+                  <Badge variant="mint" className="mb-2">Live Properties</Badge>
+                  <h2 className="text-3xl font-extrabold text-[#0F2D4A]">Latest Published Property Listings</h2>
+                  <p className="text-sm text-gray-600 mt-1">
+                    Genuine listings published by verified property owners with specifications and photos.
+                  </p>
+                </div>
+                <Link
+                  href="/explore"
+                  className={buttonVariants({ variant: 'outline', size: 'sm', className: 'font-bold gap-1.5' })}
+                >
                   View All Listings <ArrowRight className="w-4 h-4" />
-                </Button>
-              </Link>
-            </div>
+                </Link>
+              </div>
+            </ScrollReveal>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {FEATURED_PROPERTIES.map((prop) => (
-                <PropertyCard key={prop.id} property={prop} />
-              ))}
-            </div>
+            <FeaturedListingsSection />
           </div>
         </section>
 
@@ -540,7 +503,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mt-12">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto mt-12">
               
               {/* Customer Role */}
               <div className="bg-white p-7 rounded-3xl border border-gray-200/80 shadow-xs space-y-4 flex flex-col justify-between">
@@ -567,10 +530,11 @@ export default function HomePage() {
                     </li>
                   </ul>
                 </div>
-                <Link href="/customer" className="pt-2">
-                  <Button variant="secondary" size="sm" className="w-full font-bold">
-                    Access Customer Portal
-                  </Button>
+                <Link
+                  href="/login?portal=customer"
+                  className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'mt-2 w-full font-bold' })}
+                >
+                  Customer Portal Sign In
                 </Link>
               </div>
 
@@ -581,7 +545,7 @@ export default function HomePage() {
                     <Building2 className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-bold text-[#0F2D4A]">Property Owners & NRIs</h3>
+                    <h3 className="text-lg font-bold text-[#0F2D4A]">Property Owners</h3>
                     <p className="text-xs text-gray-500 mt-0.5">Manage real estate assets, monitor views, and connect with serious seekers.</p>
                   </div>
                   <ul className="space-y-2.5 text-xs text-gray-600 font-medium">
@@ -599,42 +563,11 @@ export default function HomePage() {
                     </li>
                   </ul>
                 </div>
-                <Link href="/owner" className="pt-2">
-                  <Button variant="primary" size="sm" className="w-full font-bold">
-                    Access Owner Workspace
-                  </Button>
-                </Link>
-              </div>
-
-              {/* Administrator Role */}
-              <div className="bg-white p-7 rounded-3xl border border-gray-200/80 shadow-xs space-y-4 flex flex-col justify-between">
-                <div className="space-y-4">
-                  <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center">
-                    <BarChart3 className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-[#0F2D4A]">Platform Administrators</h3>
-                    <p className="text-xs text-gray-500 mt-0.5">Maintain platform integrity, moderate listings, and evaluate algorithm performance.</p>
-                  </div>
-                  <ul className="space-y-2.5 text-xs text-gray-600 font-medium">
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" /> Moderation queue for owner-submitted listings
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" /> Review flagged potential duplicate listings
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" /> Investigate customer reports and concerns
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" /> Benchmark algorithm execution and weights
-                    </li>
-                  </ul>
-                </div>
-                <Link href="/admin" className="pt-2">
-                  <Button variant="outline" size="sm" className="w-full font-bold">
-                    Access Admin Console
-                  </Button>
+                <Link
+                  href="/login?portal=owner"
+                  className={buttonVariants({ variant: 'primary', size: 'sm', className: 'mt-2 w-full font-bold' })}
+                >
+                  Property Owner Sign In
                 </Link>
               </div>
 
@@ -713,15 +646,21 @@ export default function HomePage() {
               Register as a property seeker or owner to leverage Multi-Criteria Decision-Making, reverse matching, and conflict-free visit scheduling.
             </p>
             <div className="flex flex-col sm:flex-row justify-center gap-4 pt-2">
-              <Link href="/register">
-                <Button variant="secondary" size="lg" className="w-full sm:w-auto font-bold shadow-md">
-                  Create Your Account
-                </Button>
+              <Link
+                href="/register"
+                className={buttonVariants({ variant: 'secondary', size: 'lg', className: 'w-full sm:w-auto font-bold shadow-md' })}
+              >
+                Create Your Account
               </Link>
-              <Link href="/how-it-works">
-                <Button variant="outline" size="lg" className="w-full sm:w-auto font-bold text-white border-white/30 bg-white/10 hover:bg-white/20">
-                  Explore Algorithm Explainer
-                </Button>
+              <Link
+                href="/how-it-works"
+                className={buttonVariants({
+                  variant: 'outline',
+                  size: 'lg',
+                  className: 'w-full sm:w-auto font-bold text-white border-white/30 bg-white/10 hover:bg-white/20',
+                })}
+              >
+                Explore Algorithm Explainer
               </Link>
             </div>
           </div>

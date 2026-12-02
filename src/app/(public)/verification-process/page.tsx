@@ -97,12 +97,12 @@ export default function VerificationProcessPage() {
                 Stage 5
               </div>
               <div>
-                <CardTitle className="text-base text-[#0F2D4A]">Listing Approved & Verified Badge Issued</CardTitle>
+                <CardTitle className="text-base text-[#0F2D4A]">Listing Approved for Public Display</CardTitle>
                 <CardDescription className="text-xs">Public Search Visibility Enabled</CardDescription>
               </div>
             </CardHeader>
             <CardContent className="text-xs text-gray-600 leading-relaxed">
-              Once verified, the property receives the PropNexa Verified Badge and goes live on the public discovery portal with high trust ranking for tenants and buyers.
+              Once moderated, the property is published on the public discovery portal so customers and buyers can explore details, schedule visits, and submit offers.
             </CardContent>
           </Card>
         </div>

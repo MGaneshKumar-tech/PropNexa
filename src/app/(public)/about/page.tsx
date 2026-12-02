@@ -18,7 +18,7 @@ import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonVariants } from '@/components/ui/Button'
 
 export const metadata: Metadata = {
   title: 'About PropNexa — Next-Generation Property Discovery & Management',
@@ -154,15 +154,11 @@ export default function AboutPage() {
           <div className="text-center pt-6 space-y-4">
             <h3 className="text-xl font-bold text-[#0F2D4A]">Explore PropNexa Today</h3>
             <div className="flex flex-wrap justify-center gap-4">
-              <Link href="/explore">
-                <Button variant="secondary" className="font-bold">
-                  Explore Properties
-                </Button>
+              <Link href="/explore" className={buttonVariants({ variant: 'secondary', className: 'font-bold' })}>
+                Explore Properties
               </Link>
-              <Link href="/help">
-                <Button variant="outline" className="font-bold">
-                  Read Help & Support
-                </Button>
+              <Link href="/help" className={buttonVariants({ variant: 'outline', className: 'font-bold' })}>
+                Read Help & Support
               </Link>
             </div>
           </div>

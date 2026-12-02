@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
         .select(`
           *,
           properties (title, address, city),
-          customer:customer_id (full_name, email, phone)
+          customer:customer_id (full_name)
         `)
         .eq('owner_id', userId)
         .order('start_time', { ascending: true })
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
       .select(`
         *,
         properties (title, address, city),
-        owner:owner_id (full_name, email, phone)
+        owner:owner_id (full_name)
       `)
       .eq('customer_id', userId)
       .order('start_time', { ascending: true })
@@ -94,10 +94,25 @@ export async function POST(request: NextRequest) {
 
       const slotData = slotValidation.data
 
+      // Verify ownership of property before allowing availability slot creation
+      const { data: targetProp, error: propCheckErr } = await supabase
+        .from('properties')
+        .select('owner_id')
+        .eq('id', slotData.property_id)
+        .single()
+
+      if (propCheckErr || !targetProp) {
+        return NextResponse.json({ error: 'Property listing not found' }, { status: 404 })
+      }
+
+      if (authResult.context.profile.role !== 'admin' && targetProp.owner_id !== authResult.context.user.id) {
+        return NextResponse.json({ error: 'Forbidden: You can only create visit slots for your own properties' }, { status: 403 })
+      }
+
       const { data: newSlot, error: slotError } = await supabase
         .from('visit_slots')
         .insert({
-          owner_id: authResult.context.user.id,
+          owner_id: targetProp.owner_id,
           property_id: slotData.property_id,
           start_time: slotData.start_time,
           end_time: slotData.end_time,
@@ -113,7 +128,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, slot: newSlot })
     }
 
-    // 2. Customer books visit appointment
+    // 2. Customer books visit appointment (Customer or Admin only)
+    if (authResult.context.profile.role !== 'customer' && authResult.context.profile.role !== 'admin') {
+      return NextResponse.json({ error: 'Only registered customers can book property visit appointments' }, { status: 403 })
+    }
+
     const bookingValidation = visitBookingSchema.safeParse(body.booking || body)
     if (!bookingValidation.success) {
       return NextResponse.json({ error: 'Invalid booking data', details: bookingValidation.error.format() }, { status: 400 })
@@ -122,19 +141,23 @@ export async function POST(request: NextRequest) {
     const bookingData = bookingValidation.data
     const customerId = authResult.context.user.id
 
-    // Resolve owner_id from property to guarantee owner validity
-    let targetOwnerId = bookingData.owner_id
-    if (!targetOwnerId) {
-      const { data: propData, error: propErr } = await supabase
-        .from('properties')
-        .select('owner_id')
-        .eq('id', bookingData.property_id)
-        .single()
+    // Always resolve & verify actual owner_id from properties
+    const { data: propData, error: propErr } = await supabase
+      .from('properties')
+      .select('owner_id')
+      .eq('id', bookingData.property_id)
+      .single()
 
-      if (propErr || !propData) {
-        return NextResponse.json({ error: 'Property not found' }, { status: 404 })
-      }
-      targetOwnerId = propData.owner_id
+    if (propErr || !propData) {
+      return NextResponse.json({ error: 'Property not found' }, { status: 404 })
+    }
+
+    const targetOwnerId = propData.owner_id
+    if (bookingData.owner_id && bookingData.owner_id !== targetOwnerId) {
+      return NextResponse.json({ error: 'Booking owner_id does not match the actual property owner' }, { status: 400 })
+    }
+    if (targetOwnerId === customerId) {
+      return NextResponse.json({ error: 'Owners cannot book customer visits on their own properties' }, { status: 400 })
     }
 
     // 1. Enforce Three-Hour Owner Scheduling Buffer across ALL properties for this owner
@@ -142,7 +165,7 @@ export async function POST(request: NextRequest) {
       .from('visit_bookings')
       .select('id, start_time, end_time, status, property_id')
       .eq('owner_id', targetOwnerId)
-      .in('status', ['pending', 'confirmed'])
+      .in('status', ['pending', 'confirmed', 'rescheduled'])
 
     if (fetchOwnerBookingsErr) {
       return NextResponse.json({ error: 'Failed to verify owner schedule', details: fetchOwnerBookingsErr.message }, { status: 500 })

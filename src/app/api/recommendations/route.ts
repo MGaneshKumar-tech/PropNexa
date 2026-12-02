@@ -7,6 +7,7 @@ import {
   DEFAULT_MCDM_WEIGHTS,
 } from '@/lib/algorithms/mcdmRecommendation.ts'
 import { propertyRequirementSchema } from '@/lib/validation/schemas.ts'
+import { isVideoUrl } from '@/lib/supabase/storage'
 
 export async function POST(request: NextRequest) {
   try {
@@ -43,10 +44,22 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const requirement: CustomerRequirement = validation.data
+    const requirement: CustomerRequirement = {
+      ...validation.data,
+      mandatory_flags:
+        rawReq.mandatory_flags && typeof rawReq.mandatory_flags === 'object'
+          ? {
+              location: Boolean(rawReq.mandatory_flags.location),
+              budget: Boolean(rawReq.mandatory_flags.budget),
+              bedrooms: Boolean(rawReq.mandatory_flags.bedrooms),
+              property_type: Boolean(rawReq.mandatory_flags.property_type),
+              amenities: Boolean(rawReq.mandatory_flags.amenities),
+            }
+          : undefined,
+    }
 
-    // Fetch active published properties from Supabase
-    const { data: properties, error: dbError } = await supabase
+    // Fetch matching published properties from Supabase (pre-filtered at SQL level so 100+ catalogs scale cleanly)
+    let propQuery = supabase
       .from('properties')
       .select(`
         id,
@@ -75,8 +88,17 @@ export async function POST(request: NextRequest) {
         )
       `)
       .eq('status', 'published')
+      .eq('listing_type', requirement.transaction_type)
+      .eq('category', requirement.category)
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+
+    if (!requirement.flexible_budget) {
+      propQuery = propQuery.lte('price', requirement.max_budget)
+    }
+
+    const { data: properties, error: dbError } = await propQuery
       .order('created_at', { ascending: false })
-      .limit(100)
+      .limit(500)
 
     if (dbError) {
       return NextResponse.json(
@@ -86,8 +108,11 @@ export async function POST(request: NextRequest) {
     }
 
     const formattedProperties: PropertyListing[] = (properties || []).map((p: any) => {
-      const primaryImg = p.property_images?.find((img: any) => img.is_primary)?.image_url ||
-        p.property_images?.[0]?.image_url || ''
+      const media = Array.isArray(p.property_images) ? p.property_images : []
+      const primaryImg =
+        media.find((img: any) => img.is_primary && !isVideoUrl(img.image_url))?.image_url ||
+        media.find((img: any) => !isVideoUrl(img.image_url))?.image_url ||
+        ''
 
       return {
         id: p.id,
@@ -97,10 +122,10 @@ export async function POST(request: NextRequest) {
         sub_category: p.sub_category,
         listing_type: p.listing_type,
         price: Number(p.price),
-        security_deposit: Number(p.security_deposit || 0),
-        area_sqft: p.area_sqft,
-        bedrooms: p.bedrooms || 0,
-        bathrooms: p.bathrooms || 0,
+        security_deposit: p.security_deposit != null ? Number(p.security_deposit) : null,
+        area_sqft: p.area_sqft != null && Number(p.area_sqft) > 0 ? Number(p.area_sqft) : null,
+        bedrooms: p.bedrooms != null ? Number(p.bedrooms) : null,
+        bathrooms: p.bathrooms != null ? Number(p.bathrooms) : null,
         address: p.address,
         city: p.city,
         locality: p.locality || '',

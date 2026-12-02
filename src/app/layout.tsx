@@ -8,19 +8,19 @@ const geistMono = { variable: "font-mono" };
 
 export const metadata: Metadata = {
   title: {
-    default: "PropNexa — Smart Property Management & Verified Listings",
+    default: "PropNexa — Intelligent Property Discovery & Document Analysis Platform",
     template: "%s | PropNexa",
   },
-  description: "Next-generation property technology platform featuring multi-criteria decision-making (MCDM) recommendation matching, evidence-backed title moderation, and remote property management for owners, NRIs, tenants, and buyers.",
+  description: "Next-generation property technology platform featuring multi-criteria decision-making (MCDM) recommendation matching, reverse property search, OCR document analysis, and conflict-free visit scheduling for customers, buyers, and property owners.",
   keywords: [
     "PropNexa",
     "PropTech",
     "MCDM Recommendation Engine",
     "Weighted Sum Model",
-    "Verified Properties",
-    "Title Evidence Moderation",
+    "Property Discovery",
+    "OCR Document Analysis",
     "Reverse Requirement Matching",
-    "NRI Property Management",
+    "Real Estate Platform",
     "Chennai Real Estate",
     "Bangalore Real Estate",
   ],
@@ -53,23 +53,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               (function() {
                 try {
                   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                  if (reduced) {
+                  var seen = false;
+                  try { seen = window.sessionStorage && window.sessionStorage.getItem('propnexa_intro_seen') === '1'; } catch(e) {}
+                  if (reduced || seen || window.location.pathname !== '/') {
+                    document.documentElement.classList.add('intro-done');
+                  } else {
                     document.documentElement.classList.add('intro-reduced');
                   }
-                  document.documentElement.classList.add('intro-pending');
                 } catch(e) {
-                  document.documentElement.classList.add('intro-pending');
+                  document.documentElement.classList.add('intro-done');
                 }
               })();
             `,
           }}
         />
-        <noscript>
-          <style>{`
-            html.intro-pending #app-content { opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; }
-            html.intro-pending #branded-intro-container { display: none !important; }
-          `}</style>
-        </noscript>
       </head>
       <body className="min-h-full flex flex-col bg-[#FAFCFB] text-[#0F2D4A] antialiased">
         <BrandedIntro />

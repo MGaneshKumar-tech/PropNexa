@@ -91,6 +91,12 @@ export function PropertyChatModal({
           return
         }
 
+        if (user.id === ownerId) {
+          setErrorMsg('You are the owner of this property. Open your Owner Inbox to view customer messages.')
+          setIsLoading(false)
+          return
+        }
+
         // 1. Fetch or create conversation
         const { data: existingConv } = await supabase
           .from('conversations')
@@ -133,7 +139,7 @@ export function PropertyChatModal({
               content,
               is_read,
               created_at,
-              sender:sender_id (full_name, role)
+              sender:sender_id (full_name)
             `)
             .eq('conversation_id', activeConvId)
             .order('created_at', { ascending: true })

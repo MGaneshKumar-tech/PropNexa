@@ -2,20 +2,17 @@
 
 import React, { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { ShieldCheck, UserCheck, Building2, Eye, EyeOff, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react'
+import { UserCheck, Building2, Eye, EyeOff, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonVariants } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 
-import { createClient } from '@/lib/supabase/client'
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 export default function RegisterPage() {
-  const router = useRouter()
-
   const [role, setRole] = useState<'customer' | 'owner'>('customer')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -30,7 +27,6 @@ export default function RegisterPage() {
   const [registeredSuccess, setRegisteredSuccess] = useState(false)
   const [emailVerificationSent, setEmailVerificationSent] = useState(false)
 
-  // Password strength logic
   const getPasswordStrength = (pass: string) => {
     if (!pass) return { text: 'Weak', score: 0 }
     if (pass.length < 6) return { text: 'Too Short', score: 1 }
@@ -44,92 +40,82 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return
+
     setErrorMsg(null)
 
-    if (password !== confirmPassword) {
-      setErrorMsg('Passwords do not match. Please verify.')
+    const trimmedName = fullName.trim()
+    const trimmedEmail = email.trim().toLowerCase()
+    const trimmedPhone = phone.trim()
+
+    if (trimmedName.length < 2) {
+      setErrorMsg('Please enter your full name (at least 2 characters).')
       return
     }
-
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setErrorMsg('Please enter a valid email address.')
+      return
+    }
+    if (trimmedPhone.replace(/\D/g, '').length < 7) {
+      setErrorMsg('Please enter a valid phone number.')
+      return
+    }
     if (password.length < 6) {
       setErrorMsg('Password must be at least 6 characters long.')
       return
     }
-
+    if (password !== confirmPassword) {
+      setErrorMsg('Passwords do not match. Please verify.')
+      return
+    }
     if (!acceptedTerms) {
       setErrorMsg('You must agree to the Terms of Service and Privacy Policy.')
       return
     }
 
-    // Security check: Public registration is strictly limited to 'customer' or 'owner'
     const safeRole: 'customer' | 'owner' = role === 'owner' ? 'owner' : 'customer'
-
     setLoading(true)
 
     try {
-      const supabase = createClient()
-      const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : undefined
-
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          emailRedirectTo: redirectUrl,
-          data: {
-            full_name: fullName.trim(),
-            phone: phone.trim(),
-            role: safeRole,
-          },
-        },
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: trimmedName,
+          email: trimmedEmail,
+          phone: trimmedPhone,
+          password,
+          role: safeRole,
+          acceptedTerms,
+        }),
       })
 
-      if (error) {
-        if (
-          error.message.includes('already registered') || 
-          error.message.includes('already exists') ||
-          error.message.includes('User already registered')
-        ) {
-          setErrorMsg('An account with this email address already exists. Please sign in instead.')
-        } else if (error.message.includes('Invalid API key') || error.message.includes('invalid api key') || error.message.includes('apiKey')) {
-          setErrorMsg('Invalid Supabase API Key. Please open .env.local and replace "your-supabase-anon-key-here" with your actual anon public key from Supabase Dashboard -> Project Settings -> API.')
-        } else if (error.message.includes('Failed to fetch') || error.message.includes('fetch failed')) {
-          setErrorMsg('Unable to connect to Supabase authentication server. Please ensure your internet connection is active and update your Supabase Anon Key in .env.local.')
-        } else {
-          setErrorMsg(error.message)
-        }
+      const data = await res.json().catch(() => ({}))
+
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Registration failed. Please check your details and try again.')
         setLoading(false)
         return
       }
 
-      // Supabase returns an empty identities array if user with this email already exists and email confirm is on
-      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        setErrorMsg('An account with this email address already exists. Please sign in instead.')
-        setLoading(false)
+      if (data.authenticated && data.redirectTo) {
+        setRegisteredSuccess(true)
+        window.location.assign(data.redirectTo)
         return
       }
 
-      // If email confirmation is required, session will be null
-      if (data?.user && !data?.session) {
+      if (data.requiresEmailConfirmation) {
         setEmailVerificationSent(true)
         setRegisteredSuccess(true)
-      } else if (data?.session) {
-        // Auto sign-in if email confirmation is disabled
-        setRegisteredSuccess(true)
-        setTimeout(() => {
-          if (safeRole === 'owner') router.push('/owner')
-          else router.push('/customer')
-        }, 1500)
+        setLoading(false)
+        return
       }
+
+      setErrorMsg('Unexpected registration response. Please try signing in.')
+      setLoading(false)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'An error occurred during registration.'
-      if (msg.includes('Invalid API key') || msg.includes('invalid api key')) {
-        setErrorMsg('Invalid Supabase API Key. Please open .env.local and replace "your-supabase-anon-key-here" with your actual anon public key from Supabase Dashboard -> Project Settings -> API.')
-      } else if (msg.includes('Failed to fetch') || msg.includes('fetch failed')) {
-        setErrorMsg('Unable to connect to Supabase authentication server. Please ensure your internet connection is active and update your Supabase Anon Key in .env.local.')
-      } else {
-        setErrorMsg(msg)
-      }
-    } finally {
+      const msg = err instanceof Error ? err.message : 'Unable to reach registration service.'
+      setErrorMsg(msg)
       setLoading(false)
     }
   }
@@ -146,15 +132,12 @@ export default function RegisterPage() {
             </Badge>
             <CardTitle className="text-2xl font-extrabold text-[#0F2D4A]">Create Your Account</CardTitle>
             <CardDescription className="text-xs">
-              Select your role to start browsing verified properties or submitting title evidence.
+              Register as a Customer or Property Owner to discover verified homes or submit title evidence.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-
             {!registeredSuccess ? (
-              <form onSubmit={handleSubmit} className="space-y-4">
-                
-                {/* Role Selector (Customer / Owner only) */}
+              <form onSubmit={handleSubmit} noValidate className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
                     Select Account Type
@@ -162,35 +145,37 @@ export default function RegisterPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
+                      disabled={loading}
                       onClick={() => setRole('customer')}
-                      className={`p-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                      className={`p-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                         role === 'customer'
                           ? 'bg-[#0F2D4A] text-white border-[#0F2D4A] shadow-xs'
                           : 'bg-white border-gray-200 text-gray-700 hover:bg-slate-50'
                       }`}
                     >
                       <UserCheck className="w-4 h-4 text-[#10B981]" />
-                      Tenant / Buyer
+                      Customer
                     </button>
 
                     <button
                       type="button"
+                      disabled={loading}
                       onClick={() => setRole('owner')}
-                      className={`p-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                      className={`p-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                         role === 'owner'
                           ? 'bg-[#0F2D4A] text-white border-[#0F2D4A] shadow-xs'
                           : 'bg-white border-gray-200 text-gray-700 hover:bg-slate-50'
                       }`}
                     >
                       <Building2 className="w-4 h-4 text-[#10B981]" />
-                      Owner / NRI
+                      Property Owner
                     </button>
                   </div>
                 </div>
 
                 {errorMsg && (
-                  <div className="flex items-center gap-2 bg-rose-50 text-rose-700 p-3 rounded-xl border border-rose-200 text-xs">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  <div className="flex items-start gap-2 bg-rose-50 text-rose-700 p-3 rounded-xl border border-rose-200 text-xs">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{errorMsg}</span>
                   </div>
                 )}
@@ -234,7 +219,8 @@ export default function RegisterPage() {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-8 text-gray-400 hover:text-gray-600"
+                      className="absolute right-3 top-8 text-gray-400 hover:text-gray-600 cursor-pointer"
+                      aria-label="Toggle password visibility"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -250,21 +236,32 @@ export default function RegisterPage() {
                   />
                 </div>
 
-                {/* Password Strength Indicator */}
                 {password && (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px] font-semibold text-gray-500">
                       <span>Password Strength:</span>
-                      <span className={strength.score === 3 ? 'text-[#10B981]' : strength.score === 2 ? 'text-amber-600' : 'text-rose-600'}>
+                      <span
+                        className={
+                          strength.score === 3
+                            ? 'text-[#10B981]'
+                            : strength.score === 2
+                            ? 'text-amber-600'
+                            : 'text-rose-600'
+                        }
+                      >
                         {strength.text}
                       </span>
                     </div>
                     <div className="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
                       <div
                         className={`h-full transition-all ${
-                          strength.score === 3 ? 'bg-[#10B981] w-full' : strength.score === 2 ? 'bg-amber-500 w-2/3' : 'bg-rose-500 w-1/3'
+                          strength.score === 3
+                            ? 'bg-[#10B981] w-full'
+                            : strength.score === 2
+                            ? 'bg-amber-500 w-2/3'
+                            : 'bg-rose-500 w-1/3'
                         }`}
-                      ></div>
+                      />
                     </div>
                   </div>
                 )}
@@ -297,21 +294,24 @@ export default function RegisterPage() {
                   disabled={loading}
                   className="w-full font-bold"
                 >
-                  {loading ? 'Creating Account...' : `Register as ${role === 'owner' ? 'Owner / NRI' : 'Customer'}`}
+                  {loading
+                    ? 'Creating Account...'
+                    : `Register as ${role === 'owner' ? 'Property Owner' : 'Customer'}`}
                 </Button>
               </form>
             ) : emailVerificationSent ? (
               <div className="text-center py-6 space-y-4">
-                <CheckCircle2 className="w-12 h-12 text-[#10B981] mx-auto" />
-                <h3 className="text-lg font-bold text-[#0F2D4A]">Verification Email Sent!</h3>
+                <AlertCircle className="w-12 h-12 text-amber-500 mx-auto" />
+                <h3 className="text-lg font-bold text-[#0F2D4A]">Account Created — Confirmation Pending in Supabase</h3>
                 <p className="text-xs text-gray-600 leading-relaxed max-w-sm mx-auto">
-                  We have sent a confirmation link to <strong className="text-gray-900">{email}</strong>. Please check your email inbox and click the verification link to activate your PropNexa account.
+                  Your account for <strong className="text-gray-900">{email}</strong> was created, and Supabase Auth currently requires email confirmation before issuing a session (your email is not verified yet). Open the link sent to your inbox, or turn OFF <strong>Confirm email</strong> in Supabase Dashboard → Authentication → Providers → Email for instant demo registration.
                 </p>
                 <div className="pt-2">
-                  <Link href="/login">
-                    <Button variant="primary" size="md" className="font-bold">
-                      Proceed to Sign In
-                    </Button>
+                  <Link
+                    href={`/login?portal=${role}`}
+                    className={buttonVariants({ variant: 'primary', size: 'md', className: 'font-bold' })}
+                  >
+                    Proceed to Sign In
                   </Link>
                 </div>
               </div>
@@ -319,17 +319,16 @@ export default function RegisterPage() {
               <div className="text-center py-8 space-y-4">
                 <CheckCircle2 className="w-12 h-12 text-[#10B981] mx-auto" />
                 <h3 className="text-lg font-bold text-[#0F2D4A]">Account Created Successfully!</h3>
-                <p className="text-xs text-gray-600">Redirecting to your dashboard...</p>
+                <p className="text-xs text-gray-600">Opening your portal now...</p>
               </div>
             )}
 
             <div className="pt-4 border-t border-gray-100 text-center text-xs text-gray-600">
               Already have a PropNexa account?{' '}
-              <Link href="/login" className="text-[#10B981] font-bold hover:underline">
+              <Link href={`/login?portal=${role}`} className="text-[#10B981] font-bold hover:underline">
                 Sign In
               </Link>
             </div>
-
           </CardContent>
         </Card>
       </main>

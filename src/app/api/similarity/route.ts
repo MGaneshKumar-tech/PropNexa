@@ -5,6 +5,7 @@ import {
   compareProperties,
   PropertyListing,
 } from '@/lib/algorithms/similarityDetection.ts'
+import { isVideoUrl } from '@/lib/supabase/storage'
 
 export async function GET(request: NextRequest) {
   try {
@@ -33,7 +34,8 @@ export async function GET(request: NextRequest) {
       .select('*, property_images(image_url, is_primary)')
       .eq('status', 'published')
       .neq('id', propertyId)
-      .limit(60)
+      .order('created_at', { ascending: false })
+      .limit(250)
 
     if (candErr) {
       return NextResponse.json({ error: candErr.message }, { status: 500 })
@@ -46,9 +48,9 @@ export async function GET(request: NextRequest) {
       sub_category: targetProp.sub_category,
       listing_type: targetProp.listing_type,
       price: Number(targetProp.price),
-      area_sqft: targetProp.area_sqft,
-      bedrooms: targetProp.bedrooms || 0,
-      bathrooms: targetProp.bathrooms || 0,
+      area_sqft: targetProp.area_sqft != null && Number(targetProp.area_sqft) > 0 ? Number(targetProp.area_sqft) : null,
+      bedrooms: targetProp.bedrooms != null ? Number(targetProp.bedrooms) : null,
+      bathrooms: targetProp.bathrooms != null ? Number(targetProp.bathrooms) : null,
       city: targetProp.city,
       locality: targetProp.locality || '',
       amenities: targetProp.amenities || [],
@@ -63,9 +65,9 @@ export async function GET(request: NextRequest) {
         sub_category: cand.sub_category,
         listing_type: cand.listing_type,
         price: Number(cand.price),
-        area_sqft: cand.area_sqft,
-        bedrooms: cand.bedrooms || 0,
-        bathrooms: cand.bathrooms || 0,
+        area_sqft: cand.area_sqft != null && Number(cand.area_sqft) > 0 ? Number(cand.area_sqft) : null,
+        bedrooms: cand.bedrooms != null ? Number(cand.bedrooms) : null,
+        bathrooms: cand.bathrooms != null ? Number(cand.bathrooms) : null,
         city: cand.city,
         locality: cand.locality || '',
         amenities: cand.amenities || [],
@@ -74,9 +76,10 @@ export async function GET(request: NextRequest) {
 
       const comparison = compareProperties(propA, propB)
       const imgList = (cand.property_images as Array<{ image_url: string; is_primary?: boolean }>) || []
-      const primaryImg = imgList.find((img) => img.is_primary)?.image_url ||
-        imgList[0]?.image_url ||
-        'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80'
+      const primaryImg =
+        imgList.find((img) => img.is_primary && !isVideoUrl(img.image_url))?.image_url ||
+        imgList.find((img) => !isVideoUrl(img.image_url))?.image_url ||
+        ''
 
       return {
         id: cand.id,

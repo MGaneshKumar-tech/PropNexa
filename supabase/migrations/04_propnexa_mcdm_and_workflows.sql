@@ -4,13 +4,13 @@
 -- 2. Customer Property Requirements (for MCDM matching and reverse matching).
 -- 3. Customer Saved Searches (with criteria JSONB for match alerts).
 -- 4. Property-linked Private Conversations and Messages.
--- 5. Structured Offers and Counteroffers workflow.
--- 6. Visit Slots (Owner availability calendar) and Visit Bookings.
+-- 5. Structured Offers and Counteroffers workflow with column-level protection triggers.
+-- 6. Visit Slots (Owner availability calendar) and Visit Bookings with owner/property validation.
 -- 7. PostgreSQL Interval Overlap Detection trigger for concurrency-safe visit booking.
 -- 8. Property Reports for user-submitted listing flags and moderation.
--- 9. Property Views tracking for real owner analytics (unique views / non-inflated refresh).
+-- 9. Property Views tracking for real owner analytics (anti-spoofing insert rule).
 -- 10. Price History tracking trigger.
--- 11. Comprehensive Row Level Security (RLS) policies for all new entities.
+-- 11. Idempotent, least-privilege Row Level Security (RLS) policies for all new entities.
 
 -- ========================================================
 -- 1. EXPAND PROPERTIES TABLE COLUMNS & STATUSES
@@ -18,16 +18,30 @@
 ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS locality TEXT;
 ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 
--- Safely expand status check constraint on properties table
+-- Safely replace ONLY the single-column CHECK constraint on properties.status
+-- without dropping any unrelated constraints (category, listing_type, verification_stage).
 DO $$
+DECLARE
+    v_con_name TEXT;
 BEGIN
+    FOR v_con_name IN
+        SELECT c.conname
+        FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
+        JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+        JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = c.conkey[1]
+        WHERE n.nspname = 'public'
+          AND t.relname = 'properties'
+          AND c.contype = 'c'
+          AND array_length(c.conkey, 1) = 1
+          AND a.attname = 'status'
+    LOOP
+        EXECUTE format('ALTER TABLE public.properties DROP CONSTRAINT IF EXISTS %I', v_con_name);
+    END LOOP;
+
     ALTER TABLE public.properties DROP CONSTRAINT IF EXISTS properties_status_check;
-    ALTER TABLE public.properties ADD CONSTRAINT properties_status_check 
+    ALTER TABLE public.properties ADD CONSTRAINT properties_status_check
         CHECK (status IN ('draft', 'published', 'paused', 'under_review', 'rejected', 'archived', 'sold', 'rented', 'leased', 'expired'));
-EXCEPTION
-    WHEN OTHERS THEN
-        -- If constraint name differs, continue safely
-        NULL;
 END $$;
 
 -- ========================================================
@@ -102,6 +116,71 @@ CREATE INDEX IF NOT EXISTS idx_messages_conversation ON public.messages(conversa
 CREATE INDEX IF NOT EXISTS idx_messages_sender ON public.messages(sender_id);
 CREATE INDEX IF NOT EXISTS idx_messages_unread ON public.messages(conversation_id, is_read);
 
+-- Prevent tampering with message content, sender, or conversation during read-receipt updates
+CREATE OR REPLACE FUNCTION public.protect_message_update()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    acting_role TEXT;
+BEGIN
+    IF auth.uid() IS NOT NULL THEN
+        SELECT role INTO acting_role FROM public.profiles WHERE id = auth.uid();
+
+        IF acting_role IS DISTINCT FROM 'admin' THEN
+            IF NEW.id IS DISTINCT FROM OLD.id
+               OR NEW.conversation_id IS DISTINCT FROM OLD.conversation_id
+               OR NEW.sender_id IS DISTINCT FROM OLD.sender_id
+               OR NEW.content IS DISTINCT FROM OLD.content
+               OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+                RAISE EXCEPTION 'Security Violation: Only message read status (is_read) can be updated by the recipient.';
+            END IF;
+
+            IF auth.uid() = OLD.sender_id THEN
+                RAISE EXCEPTION 'Security Violation: Senders cannot modify their own messages or mark them as read.';
+            END IF;
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_protect_message_update ON public.messages;
+CREATE TRIGGER trg_protect_message_update
+    BEFORE UPDATE ON public.messages
+    FOR EACH ROW EXECUTE FUNCTION public.protect_message_update();
+
+-- Prevent altering immutable conversation linkage fields
+CREATE OR REPLACE FUNCTION public.protect_conversation_update()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF auth.uid() IS NOT NULL THEN
+        IF NEW.id IS DISTINCT FROM OLD.id
+           OR NEW.property_id IS DISTINCT FROM OLD.property_id
+           OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
+           OR NEW.owner_id IS DISTINCT FROM OLD.owner_id
+           OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+            RAISE EXCEPTION 'Security Violation: Conversation participants and property linkage cannot be modified.';
+        END IF;
+    END IF;
+
+    NEW.updated_at = COALESCE(NEW.updated_at, NOW());
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_protect_conversation_update ON public.conversations;
+CREATE TRIGGER trg_protect_conversation_update
+    BEFORE UPDATE ON public.conversations
+    FOR EACH ROW EXECUTE FUNCTION public.protect_conversation_update();
+
 -- ========================================================
 -- 5. OFFERS & COUNTEROFFERS TABLE
 -- ========================================================
@@ -123,6 +202,76 @@ CREATE INDEX IF NOT EXISTS idx_offers_property ON public.offers(property_id);
 CREATE INDEX IF NOT EXISTS idx_offers_customer ON public.offers(customer_id);
 CREATE INDEX IF NOT EXISTS idx_offers_owner ON public.offers(owner_id);
 CREATE INDEX IF NOT EXISTS idx_offers_status ON public.offers(status);
+
+-- Enforce role-specific offer modification permissions (extended in Migration 06 for consent)
+CREATE OR REPLACE FUNCTION public.enforce_offer_update_permissions()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    acting_role TEXT;
+BEGIN
+    IF auth.uid() IS NOT NULL THEN
+        SELECT role INTO acting_role FROM public.profiles WHERE id = auth.uid();
+
+        IF acting_role IS DISTINCT FROM 'admin' THEN
+            IF NEW.property_id IS DISTINCT FROM OLD.property_id
+               OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
+               OR NEW.owner_id IS DISTINCT FROM OLD.owner_id
+               OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+                RAISE EXCEPTION 'Security Violation: Offer property and participant identifiers are immutable.';
+            END IF;
+
+            IF auth.uid() = OLD.customer_id AND auth.uid() <> OLD.owner_id THEN
+                IF NEW.offer_amount IS DISTINCT FROM OLD.offer_amount THEN
+                    RAISE EXCEPTION 'Security Violation: Submitted offer_amount cannot be altered directly. Withdraw and submit a new offer instead.';
+                END IF;
+
+                IF NEW.counter_amount IS DISTINCT FROM OLD.counter_amount
+                   OR NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
+                    RAISE EXCEPTION 'Security Violation: Customers cannot modify owner-controlled counter_amount or expires_at fields.';
+                END IF;
+
+                IF NEW.status IS DISTINCT FROM OLD.status THEN
+                    IF NEW.status = 'withdrawn' AND OLD.status IN ('pending', 'countered') THEN
+                        NULL; -- Permitted customer withdrawal
+                    ELSIF NEW.status IN ('accepted', 'rejected') AND OLD.status = 'countered' THEN
+                        NULL; -- Permitted customer response to counteroffer
+                    ELSE
+                        RAISE EXCEPTION 'Security Violation: Customers cannot transition offer status from % to %.', OLD.status, NEW.status;
+                    END IF;
+                END IF;
+            ELSIF auth.uid() = OLD.owner_id AND auth.uid() <> OLD.customer_id THEN
+                IF NEW.offer_amount IS DISTINCT FROM OLD.offer_amount THEN
+                    RAISE EXCEPTION 'Security Violation: Property owners cannot modify the customer offer_amount.';
+                END IF;
+
+                IF NEW.status IS DISTINCT FROM OLD.status THEN
+                    IF NEW.status = 'countered' AND OLD.status IN ('pending', 'countered') THEN
+                        IF NEW.counter_amount IS NULL OR NEW.counter_amount <= 0 THEN
+                            RAISE EXCEPTION 'Validation Error: Counteroffer requires a positive counter_amount.';
+                        END IF;
+                    ELSIF NEW.status IN ('accepted', 'rejected') AND OLD.status IN ('pending', 'countered') THEN
+                        NULL; -- Permitted owner resolution
+                    ELSE
+                        RAISE EXCEPTION 'Security Violation: Owners cannot transition offer status from % to %.', OLD.status, NEW.status;
+                    END IF;
+                END IF;
+            END IF;
+        END IF;
+    END IF;
+
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_enforce_offer_update_permissions ON public.offers;
+CREATE TRIGGER trg_enforce_offer_update_permissions
+    BEFORE UPDATE ON public.offers
+    FOR EACH ROW EXECUTE FUNCTION public.enforce_offer_update_permissions();
 
 -- ========================================================
 -- 6. VISIT SLOTS & BOOKINGS (Concurrency-Safe Scheduling)
@@ -161,20 +310,42 @@ CREATE INDEX IF NOT EXISTS idx_visit_bookings_customer ON public.visit_bookings(
 CREATE INDEX IF NOT EXISTS idx_visit_bookings_owner ON public.visit_bookings(owner_id);
 CREATE INDEX IF NOT EXISTS idx_visit_bookings_status ON public.visit_bookings(status);
 
--- Concurrency-Safe Interval Overlap Detection Trigger
+-- Concurrency-Safe Interval Overlap & Owner Validation Trigger (extended in Migration 05)
 CREATE OR REPLACE FUNCTION public.check_visit_booking_overlap()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
 DECLARE
+    v_property_owner_id UUID;
     overlap_count INTEGER;
 BEGIN
-    -- Interval overlap condition: StartA < EndB AND StartB < EndA
-    -- Applied only to active booking states ('pending', 'confirmed')
-    IF NEW.status IN ('pending', 'confirmed') THEN
+    SELECT owner_id INTO v_property_owner_id
+    FROM public.properties
+    WHERE id = NEW.property_id;
+
+    IF v_property_owner_id IS NULL THEN
+        RAISE EXCEPTION 'Booking validation failed: Property not found.';
+    END IF;
+
+    IF NEW.owner_id IS DISTINCT FROM v_property_owner_id THEN
+        RAISE EXCEPTION 'Booking validation failed: owner_id must match the actual property owner.';
+    END IF;
+
+    IF NEW.customer_id = v_property_owner_id THEN
+        RAISE EXCEPTION 'Booking validation failed: Property owners cannot book customer visits for their own property.';
+    END IF;
+
+    -- Applied only to active booking states ('pending', 'confirmed', 'rescheduled')
+    IF NEW.status IN ('pending', 'confirmed', 'rescheduled') THEN
+        PERFORM pg_advisory_xact_lock(hashtext('visit_owner_' || v_property_owner_id::text));
+
         SELECT COUNT(*) INTO overlap_count
         FROM public.visit_bookings
         WHERE property_id = NEW.property_id
           AND id <> COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid)
-          AND status IN ('pending', 'confirmed')
+          AND status IN ('pending', 'confirmed', 'rescheduled')
           AND start_time < NEW.end_time
           AND end_time > NEW.start_time;
 
@@ -186,7 +357,7 @@ BEGIN
     NEW.updated_at = NOW();
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 DROP TRIGGER IF EXISTS trg_check_visit_booking_overlap ON public.visit_bookings;
 CREATE TRIGGER trg_check_visit_booking_overlap
@@ -242,15 +413,19 @@ CREATE TABLE IF NOT EXISTS public.price_history (
 CREATE INDEX IF NOT EXISTS idx_price_history_property ON public.price_history(property_id);
 
 CREATE OR REPLACE FUNCTION public.track_property_price_change()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
 BEGIN
     IF OLD.price IS DISTINCT FROM NEW.price THEN
         INSERT INTO public.price_history (property_id, old_price, new_price, changed_by)
-        VALUES (NEW.id, OLD.price, NEW.price, auth.uid());
+        VALUES (NEW.id, OLD.price, NEW.price, COALESCE(auth.uid(), NEW.owner_id));
     END IF;
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 DROP TRIGGER IF EXISTS trg_track_property_price_change ON public.properties;
 CREATE TRIGGER trg_track_property_price_change
@@ -273,39 +448,64 @@ ALTER TABLE public.property_views ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.price_history ENABLE ROW LEVEL SECURITY;
 
 -- 10.1 Property Requirements Policies
+DROP POLICY IF EXISTS "Users view own requirements or active for owners" ON public.property_requirements;
 CREATE POLICY "Users view own requirements or active for owners" ON public.property_requirements
     FOR SELECT USING (
         customer_id = auth.uid() OR
         (is_active = TRUE AND EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role IN ('owner', 'admin')))
     );
 
+DROP POLICY IF EXISTS "Customers create requirements" ON public.property_requirements;
 CREATE POLICY "Customers create requirements" ON public.property_requirements
     FOR INSERT WITH CHECK (customer_id = auth.uid());
 
+DROP POLICY IF EXISTS "Customers update own requirements" ON public.property_requirements;
 CREATE POLICY "Customers update own requirements" ON public.property_requirements
-    FOR UPDATE USING (customer_id = auth.uid());
+    FOR UPDATE USING (customer_id = auth.uid())
+    WITH CHECK (customer_id = auth.uid());
 
+DROP POLICY IF EXISTS "Customers delete own requirements" ON public.property_requirements;
 CREATE POLICY "Customers delete own requirements" ON public.property_requirements
     FOR DELETE USING (customer_id = auth.uid());
 
 -- 10.2 Saved Searches Policies
+DROP POLICY IF EXISTS "Customers manage own saved searches" ON public.saved_searches;
 CREATE POLICY "Customers manage own saved searches" ON public.saved_searches
-    FOR ALL USING (customer_id = auth.uid());
+    FOR ALL USING (customer_id = auth.uid())
+    WITH CHECK (customer_id = auth.uid());
 
 -- 10.3 Conversations Policies
+DROP POLICY IF EXISTS "Participants view conversations" ON public.conversations;
 CREATE POLICY "Participants view conversations" ON public.conversations
     FOR SELECT USING (
-        customer_id = auth.uid() OR 
-        owner_id = auth.uid() OR 
+        customer_id = auth.uid() OR
+        owner_id = auth.uid() OR
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
+DROP POLICY IF EXISTS "Participants insert conversation" ON public.conversations;
 CREATE POLICY "Participants insert conversation" ON public.conversations
     FOR INSERT WITH CHECK (
+        (customer_id = auth.uid() OR owner_id = auth.uid())
+        AND customer_id <> owner_id
+        AND EXISTS (
+            SELECT 1 FROM public.properties p
+            WHERE p.id = conversations.property_id
+              AND p.owner_id = conversations.owner_id
+        )
+    );
+
+DROP POLICY IF EXISTS "Participants update conversation timestamp" ON public.conversations;
+CREATE POLICY "Participants update conversation timestamp" ON public.conversations
+    FOR UPDATE USING (
+        customer_id = auth.uid() OR owner_id = auth.uid()
+    )
+    WITH CHECK (
         customer_id = auth.uid() OR owner_id = auth.uid()
     );
 
 -- 10.4 Messages Policies
+DROP POLICY IF EXISTS "Participants view messages" ON public.messages;
 CREATE POLICY "Participants view messages" ON public.messages
     FOR SELECT USING (
         EXISTS (
@@ -315,6 +515,7 @@ CREATE POLICY "Participants view messages" ON public.messages
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
+DROP POLICY IF EXISTS "Participants send messages" ON public.messages;
 CREATE POLICY "Participants send messages" ON public.messages
     FOR INSERT WITH CHECK (
         auth.uid() = sender_id AND
@@ -324,8 +525,17 @@ CREATE POLICY "Participants send messages" ON public.messages
         )
     );
 
+DROP POLICY IF EXISTS "Recipients mark messages read" ON public.messages;
 CREATE POLICY "Recipients mark messages read" ON public.messages
     FOR UPDATE USING (
+        sender_id <> auth.uid() AND
+        EXISTS (
+            SELECT 1 FROM public.conversations c
+            WHERE c.id = messages.conversation_id AND (c.customer_id = auth.uid() OR c.owner_id = auth.uid())
+        )
+    )
+    WITH CHECK (
+        sender_id <> auth.uid() AND
         EXISTS (
             SELECT 1 FROM public.conversations c
             WHERE c.id = messages.conversation_id AND (c.customer_id = auth.uid() OR c.owner_id = auth.uid())
@@ -333,73 +543,135 @@ CREATE POLICY "Recipients mark messages read" ON public.messages
     );
 
 -- 10.5 Offers Policies
+DROP POLICY IF EXISTS "Participants view offers" ON public.offers;
 CREATE POLICY "Participants view offers" ON public.offers
     FOR SELECT USING (
-        customer_id = auth.uid() OR 
-        owner_id = auth.uid() OR 
+        customer_id = auth.uid() OR
+        owner_id = auth.uid() OR
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
+DROP POLICY IF EXISTS "Customers submit offers" ON public.offers;
 CREATE POLICY "Customers submit offers" ON public.offers
     FOR INSERT WITH CHECK (
         customer_id = auth.uid()
+        AND owner_id <> auth.uid()
+        AND status = 'pending'
+        AND counter_amount IS NULL
+        AND offer_amount > 0
+        AND EXISTS (
+            SELECT 1 FROM public.properties p
+            WHERE p.id = offers.property_id
+              AND p.owner_id = offers.owner_id
+              AND p.status = 'published'
+        )
     );
 
+DROP POLICY IF EXISTS "Participants update offers" ON public.offers;
 CREATE POLICY "Participants update offers" ON public.offers
     FOR UPDATE USING (
-        customer_id = auth.uid() OR 
+        customer_id = auth.uid() OR
+        owner_id = auth.uid() OR
+        EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+    )
+    WITH CHECK (
+        customer_id = auth.uid() OR
         owner_id = auth.uid() OR
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
 -- 10.6 Visit Slots Policies
+DROP POLICY IF EXISTS "Anyone view available visit slots" ON public.visit_slots;
 CREATE POLICY "Anyone view available visit slots" ON public.visit_slots
     FOR SELECT USING (is_available = TRUE OR owner_id = auth.uid());
 
+DROP POLICY IF EXISTS "Owners manage visit slots" ON public.visit_slots;
 CREATE POLICY "Owners manage visit slots" ON public.visit_slots
-    FOR ALL USING (owner_id = auth.uid());
+    FOR ALL USING (owner_id = auth.uid())
+    WITH CHECK (
+        owner_id = auth.uid()
+        AND EXISTS (
+            SELECT 1 FROM public.properties p
+            WHERE p.id = visit_slots.property_id
+              AND p.owner_id = auth.uid()
+        )
+    );
 
 -- 10.7 Visit Bookings Policies
+DROP POLICY IF EXISTS "Participants view bookings" ON public.visit_bookings;
 CREATE POLICY "Participants view bookings" ON public.visit_bookings
     FOR SELECT USING (
-        customer_id = auth.uid() OR 
-        owner_id = auth.uid() OR 
+        customer_id = auth.uid() OR
+        owner_id = auth.uid() OR
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
+DROP POLICY IF EXISTS "Customers create bookings" ON public.visit_bookings;
 CREATE POLICY "Customers create bookings" ON public.visit_bookings
     FOR INSERT WITH CHECK (
         customer_id = auth.uid()
+        AND owner_id <> auth.uid()
+        AND EXISTS (
+            SELECT 1 FROM public.properties p
+            WHERE p.id = visit_bookings.property_id
+              AND p.owner_id = visit_bookings.owner_id
+        )
+        AND (
+            visit_bookings.slot_id IS NULL
+            OR EXISTS (
+                SELECT 1 FROM public.visit_slots s
+                WHERE s.id = visit_bookings.slot_id
+                  AND s.property_id = visit_bookings.property_id
+                  AND s.owner_id = visit_bookings.owner_id
+            )
+        )
     );
 
+DROP POLICY IF EXISTS "Participants update bookings" ON public.visit_bookings;
 CREATE POLICY "Participants update bookings" ON public.visit_bookings
     FOR UPDATE USING (
-        customer_id = auth.uid() OR 
+        customer_id = auth.uid() OR
+        owner_id = auth.uid() OR
+        EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+    )
+    WITH CHECK (
+        customer_id = auth.uid() OR
         owner_id = auth.uid() OR
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
 -- 10.8 Property Reports Policies
+DROP POLICY IF EXISTS "Reporters and Admins view reports" ON public.property_reports;
 CREATE POLICY "Reporters and Admins view reports" ON public.property_reports
     FOR SELECT USING (
-        reporter_id = auth.uid() OR 
+        reporter_id = auth.uid() OR
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
+DROP POLICY IF EXISTS "Authenticated users submit reports" ON public.property_reports;
 CREATE POLICY "Authenticated users submit reports" ON public.property_reports
     FOR INSERT WITH CHECK (
         reporter_id = auth.uid()
     );
 
+DROP POLICY IF EXISTS "Admins update reports" ON public.property_reports;
 CREATE POLICY "Admins update reports" ON public.property_reports
     FOR UPDATE USING (
+        EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+    )
+    WITH CHECK (
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
 -- 10.9 Property Views Policies
+DROP POLICY IF EXISTS "Anyone record property view" ON public.property_views;
 CREATE POLICY "Anyone record property view" ON public.property_views
-    FOR INSERT WITH CHECK (true);
+    FOR INSERT WITH CHECK (
+        (auth.uid() IS NULL AND viewer_id IS NULL) OR
+        (auth.uid() IS NOT NULL AND (viewer_id IS NULL OR viewer_id = auth.uid()))
+    );
 
+DROP POLICY IF EXISTS "Owners and Admins view property views" ON public.property_views;
 CREATE POLICY "Owners and Admins view property views" ON public.property_views
     FOR SELECT USING (
         EXISTS (SELECT 1 FROM public.properties p WHERE p.id = property_views.property_id AND p.owner_id = auth.uid()) OR
@@ -407,10 +679,11 @@ CREATE POLICY "Owners and Admins view property views" ON public.property_views
     );
 
 -- 10.10 Price History Policies
+DROP POLICY IF EXISTS "Price history viewable by anyone who can view property" ON public.price_history;
 CREATE POLICY "Price history viewable by anyone who can view property" ON public.price_history
     FOR SELECT USING (
         EXISTS (
-            SELECT 1 FROM public.properties p 
+            SELECT 1 FROM public.properties p
             WHERE p.id = price_history.property_id AND (p.status = 'published' OR p.owner_id = auth.uid())
         ) OR
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')

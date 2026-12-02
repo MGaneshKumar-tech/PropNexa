@@ -206,6 +206,55 @@ test('MCDM Ranking: Sorts multiple properties strictly by score descending', () 
   assert.ok(ranked[0].score > ranked[1].score)
 })
 
+test('MCDM Missing Attributes & Mandatory Flags: Missing bedrooms never score as confirmed match and fail mandatory check', () => {
+  assert.equal(scoreBedrooms(null, 2), 0)
+  assert.equal(scoreBedrooms(undefined, 0), 0)
+
+  const requirement = {
+    transaction_type: 'rent',
+    category: 'residential',
+    property_type: 'Apartment',
+    city: 'Chennai',
+    locality: 'Adyar',
+    max_budget: 45000,
+    bedrooms: 2,
+    min_area_sqft: 900,
+    amenities: ['Parking'],
+    mandatory_flags: { bedrooms: true, location: true, amenities: true },
+  }
+
+  const missingSpecsProperty = {
+    id: 'p-missing-specs',
+    title: 'Adyar Flat Missing Specs',
+    category: 'residential',
+    sub_category: 'Apartment',
+    listing_type: 'rent',
+    price: 35000,
+    area_sqft: null,
+    bedrooms: null,
+    city: 'Chennai',
+    locality: 'Adyar',
+    amenities: ['Parking'],
+    status: 'published',
+  }
+
+  const evalMissing = evaluatePropertyMatch(missingSpecsProperty, requirement)
+  assert.equal(evalMissing.criteriaScores.bedrooms, 0)
+  assert.equal(evalMissing.isEligible, false)
+  assert.ok(!evalMissing.matchedCriteria.includes('Bedrooms'))
+
+  // With non-mandatory bedroom & no min_area_sqft, listing is eligible but Bedrooms stays unmatched
+  const relaxedReq = {
+    ...requirement,
+    min_area_sqft: 0,
+    mandatory_flags: { bedrooms: false, location: true, amenities: true },
+  }
+  const evalRelaxed = evaluatePropertyMatch(missingSpecsProperty, relaxedReq)
+  assert.equal(evalRelaxed.isEligible, true)
+  assert.equal(evalRelaxed.criteriaScores.bedrooms, 0)
+  assert.ok(evalRelaxed.unmatchedCriteria.includes('Bedrooms (Not provided)'))
+})
+
 // ==========================================
 // 3. REVERSE MATCHING TESTS
 // ==========================================
@@ -474,5 +523,64 @@ test('3-Hour Buffer Rule 9: Rescheduling ignores self-appointment ID when checki
   const existing = [{ id: 'appt-1', startTime: APPT_10_00_AM_IST, propertyId: 'prop-1' }]
   const result = checkThreeHourOwnerBuffer(APPT_10_00_AM_IST, existing, 'appt-1')
   assert.equal(result.hasBufferConflict, false)
+})
+
+test('3-Hour Buffer Rule 10: 181 minutes apart -> ALLOW', () => {
+  const APPT_01_01_PM_IST = '2026-11-01T07:31:00.000Z' // 1:01 PM IST (181 mins after 10:00 AM IST)
+  const existing = [{ id: 'appt-1', startTime: APPT_10_00_AM_IST, propertyId: 'prop-1' }]
+  const result = checkThreeHourOwnerBuffer(APPT_01_01_PM_IST, existing)
+  assert.equal(result.hasBufferConflict, false)
+  assert.ok(result.message.includes('satisfies the three-hour'))
+})
+
+test('3-Hour Buffer Rule 11: Rescheduled appointment still blocks conflicting bookings within 180 minutes', () => {
+  // Rescheduled appointment at 10:00 AM IST remains an active slot holder; new booking at 12:00 PM IST -> REJECT
+  const activeWithRescheduled = [
+    { id: 'appt-resched-1', startTime: APPT_10_00_AM_IST, propertyId: 'prop-1', status: 'rescheduled' },
+  ].filter((b) => ['pending', 'confirmed', 'rescheduled'].includes(b.status))
+
+  const conflict = checkThreeHourOwnerBuffer(APPT_12_00_PM_IST, activeWithRescheduled)
+  assert.equal(conflict.hasBufferConflict, true)
+
+  // Moving an appointment to collide with another existing appointment -> REJECT
+  const twoBookings = [
+    { id: 'appt-a', startTime: APPT_10_00_AM_IST, propertyId: 'prop-1' },
+    { id: 'appt-b', startTime: APPT_04_00_PM_IST, propertyId: 'prop-2' },
+  ]
+  const moveConflict = checkThreeHourOwnerBuffer(APPT_11_00_AM_IST, twoBookings, 'appt-b')
+  assert.equal(moveConflict.hasBufferConflict, true)
+})
+
+test('3-Hour Buffer Rule 12: Concurrent booking attempts serialized per owner reject second conflicting booking', () => {
+  const ownerBookings = []
+  function trySerializedBook(ownerId, booking) {
+    const bufferRes = checkThreeHourOwnerBuffer(booking.startTime, ownerBookings)
+    if (bufferRes.hasBufferConflict) return { accepted: false, status: 409 }
+    const overlapRes = checkBookingConflict(
+      { startTime: booking.startTime, endTime: booking.endTime },
+      ownerBookings.filter((b) => b.propertyId === booking.propertyId)
+    )
+    if (overlapRes.hasConflict) return { accepted: false, status: 409 }
+    ownerBookings.push(booking)
+    return { accepted: true, status: 200 }
+  }
+
+  const first = trySerializedBook('owner-1', {
+    id: 'b-1',
+    propertyId: 'prop-1',
+    startTime: APPT_10_00_AM_IST,
+    endTime: '2026-11-01T05:00:00.000Z',
+  })
+  const second = trySerializedBook('owner-1', {
+    id: 'b-2',
+    propertyId: 'prop-2',
+    startTime: APPT_12_00_PM_IST,
+    endTime: '2026-11-01T07:00:00.000Z',
+  })
+
+  assert.equal(first.accepted, true)
+  assert.equal(second.accepted, false)
+  assert.equal(second.status, 409)
+  assert.equal(ownerBookings.length, 1)
 })
 

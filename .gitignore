@@ -67,6 +67,14 @@ private-uploads/
 ownership-documents/
 tenant-documents/
 
+# Python virtual environments & bytecode cache
+ml_service/venv/
+**/__pycache__/
+*.py[cod]
+
+# Supabase CLI temporary state
+supabase/.temp/
+
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts

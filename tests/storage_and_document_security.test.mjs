@@ -35,7 +35,7 @@ function evaluateBucketPrivacy(bucketName) {
   const BUCKET_POLICIES = {
     'property-images': { public: true, description: 'Public property showcase photos' },
     'ownership-documents': { public: false, description: 'Private encrypted title deeds & Patta evidence' },
-    'tenant-documents': { public: false, description: 'Private encrypted applicant IDs & financial proofs' },
+    'tenant-documents': { public: false, description: 'Legacy private document bucket preserved for DB policy compatibility' },
   }
   return BUCKET_POLICIES[bucketName] || { public: false, unknown: true }
 }

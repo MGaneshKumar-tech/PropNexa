@@ -25,6 +25,18 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "**.supabase.co",
+      },
+      {
+        protocol: "https",
+        hostname: "images.unsplash.com",
+      },
+    ],
+  },
   async headers() {
     return [
       {
@@ -36,4 +48,3 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
-

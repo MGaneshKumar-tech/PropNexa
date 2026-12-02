@@ -31,7 +31,7 @@ export function Footer() {
                 <Link href="/explore" className="hover:text-white transition-colors">Explore Properties</Link>
               </li>
               <li>
-                <Link href="/explore?wizard=open" className="hover:text-white transition-colors">Find My Ideal Property</Link>
+                <Link href="/explore?mode=wizard" className="hover:text-white transition-colors">Find My Ideal Property</Link>
               </li>
               <li>
                 <Link href="/how-it-works" className="hover:text-white transition-colors">How It Works</Link>

@@ -3,7 +3,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { X, Building2, ShieldCheck, MapPin, Check, ArrowRight, Scale } from 'lucide-react'
-import { Button } from './Button'
+import { buttonVariants } from './Button'
 import { Badge } from './Badge'
 
 export interface PropertyCompareItem {
@@ -13,9 +13,9 @@ export interface PropertyCompareItem {
   sub_category?: string
   listing_type: string
   price: number
-  area_sqft: number
-  bedrooms?: number
-  bathrooms?: number
+  area_sqft?: number | null
+  bedrooms?: number | null
+  bathrooms?: number | null
   city: string
   locality?: string
   amenities?: string[]
@@ -142,7 +142,9 @@ export function CompareModal({ isOpen, onClose, properties, onRemove, onRemovePr
                     <td className="p-3 font-semibold text-gray-500 bg-gray-50">Built-Up Area</td>
                     {properties.map((item) => (
                       <td key={item.id} className="p-3 font-bold">
-                        {item.area_sqft} sq.ft
+                        {item.area_sqft && item.area_sqft > 0
+                          ? `${item.area_sqft.toLocaleString('en-IN')} sq.ft`
+                          : 'Not provided'}
                       </td>
                     ))}
                   </tr>
@@ -150,7 +152,8 @@ export function CompareModal({ isOpen, onClose, properties, onRemove, onRemovePr
                     <td className="p-3 font-semibold text-gray-500 bg-gray-50">Bedrooms / Baths</td>
                     {properties.map((item) => (
                       <td key={item.id} className="p-3">
-                        {item.bedrooms ? `${item.bedrooms} BHK` : 'N/A'} • {item.bathrooms ? `${item.bathrooms} Bath` : 'N/A'}
+                        {item.bedrooms && item.bedrooms > 0 ? `${item.bedrooms} BHK` : 'Not provided'} •{' '}
+                        {item.bathrooms && item.bathrooms > 0 ? `${item.bathrooms} Bath` : 'Not provided'}
                       </td>
                     ))}
                   </tr>
@@ -194,10 +197,11 @@ export function CompareModal({ isOpen, onClose, properties, onRemove, onRemovePr
                     <td className="p-3 font-semibold text-gray-500 bg-gray-50">Action</td>
                     {properties.map((item) => (
                       <td key={item.id} className="p-3">
-                        <Link href={`/property/${item.id}`}>
-                          <Button variant="primary" size="sm" className="w-full font-bold">
-                            View Details
-                          </Button>
+                        <Link
+                          href={`/property/${item.id}`}
+                          className={buttonVariants({ variant: 'primary', size: 'sm', className: 'w-full font-bold' })}
+                        >
+                          View Details
                         </Link>
                       </td>
                     ))}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireAuth } from '@/lib/security/authGuard.ts'
 import { chatMessageSchema } from '@/lib/validation/schemas.ts'
+import { isVideoUrl } from '@/lib/supabase/storage'
 
 export async function GET(request: NextRequest) {
   try {
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
           content,
           is_read,
           created_at,
-          sender:sender_id (full_name, role)
+          sender:sender_id (full_name)
         `)
         .eq('conversation_id', conversationId)
         .order('created_at', { ascending: true })
@@ -73,9 +74,9 @@ export async function GET(request: NextRequest) {
         owner_id,
         created_at,
         updated_at,
-        properties (id, title, price, city),
-        customer:customer_id (id, full_name, role),
-        owner:owner_id (id, full_name, role),
+        properties (id, title, price, city, property_images (image_url, is_primary)),
+        customer:customer_id (id, full_name),
+        owner:owner_id (id, full_name),
         messages (content, created_at, is_read, sender_id)
       `)
       .or(`customer_id.eq.${userId},owner_id.eq.${userId}`)
@@ -83,7 +84,37 @@ export async function GET(request: NextRequest) {
 
     if (listErr) return NextResponse.json({ error: listErr.message }, { status: 500 })
 
-    return NextResponse.json({ success: true, conversations })
+    const enrichedConversations = (conversations || []).map((conv: any) => {
+      const sortedMessages = Array.isArray(conv.messages)
+        ? [...conv.messages].sort(
+            (a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+          )
+        : []
+
+      const rawImages = Array.isArray(conv.properties?.property_images)
+        ? conv.properties.property_images
+        : []
+      const coverPhoto =
+        rawImages.find((img: any) => img.is_primary && !isVideoUrl(img.image_url))?.image_url ||
+        rawImages.find((img: any) => !isVideoUrl(img.image_url))?.image_url ||
+        null
+
+      return {
+        ...conv,
+        messages: sortedMessages,
+        properties: conv.properties
+          ? {
+              id: conv.properties.id,
+              title: conv.properties.title,
+              price: conv.properties.price,
+              city: conv.properties.city,
+              image_url: coverPhoto,
+            }
+          : null,
+      }
+    })
+
+    return NextResponse.json({ success: true, conversations: enrichedConversations })
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Chat retrieval failed'
     return NextResponse.json({ error: msg }, { status: 500 })
@@ -102,33 +133,57 @@ export async function POST(request: NextRequest) {
     const { property_id, recipient_id, content } = body
     const senderId = authResult.context.user.id
 
-    if (!content || !content.trim()) {
-      return NextResponse.json({ error: 'Message content cannot be empty' }, { status: 400 })
+    if (!content || !content.trim() || content.trim().length > 3000) {
+      return NextResponse.json({ error: 'Message content must be between 1 and 3000 characters' }, { status: 400 })
     }
 
     let conversationId = body.conversation_id
+    let resolvedRecipientId: string | null = recipient_id || null
 
     // If starting a new conversation from property card / enquiry
     if (!conversationId) {
       if (!property_id || !recipient_id) {
         return NextResponse.json({ error: 'Property ID and recipient ID required for new conversation' }, { status: 400 })
       }
+      if (recipient_id === senderId) {
+        return NextResponse.json({ error: 'Cannot start a conversation with yourself' }, { status: 400 })
+      }
 
-      // Check if conversation already exists between these users for this property
+      // Resolve actual property owner from properties table to ensure valid conversation linkage
+      const { data: prop, error: propErr } = await supabase
+        .from('properties')
+        .select('owner_id')
+        .eq('id', property_id)
+        .single()
+
+      if (propErr || !prop) {
+        return NextResponse.json({ error: 'Property listing not found' }, { status: 404 })
+      }
+
+      const ownerId = prop.owner_id
+      const customerId = senderId === ownerId ? recipient_id : senderId
+
+      if (customerId === ownerId) {
+        return NextResponse.json({ error: 'Cannot start a conversation with yourself' }, { status: 400 })
+      }
+
+      if (senderId !== ownerId && recipient_id !== ownerId) {
+        return NextResponse.json({ error: 'Conversation recipient must be the property owner' }, { status: 400 })
+      }
+
+      // Check if conversation already exists between this customer and property owner
       const { data: existingConv } = await supabase
         .from('conversations')
-        .select('id')
+        .select('id, customer_id, owner_id')
         .eq('property_id', property_id)
-        .or(`and(customer_id.eq.${senderId},owner_id.eq.${recipient_id}),and(customer_id.eq.${recipient_id},owner_id.eq.${senderId})`)
+        .eq('customer_id', customerId)
+        .eq('owner_id', ownerId)
         .maybeSingle()
 
       if (existingConv) {
         conversationId = existingConv.id
+        resolvedRecipientId = existingConv.customer_id === senderId ? existingConv.owner_id : existingConv.customer_id
       } else {
-        const isSenderOwner = authResult.context.profile.role === 'owner'
-        const customerId = isSenderOwner ? recipient_id : senderId
-        const ownerId = isSenderOwner ? senderId : recipient_id
-
         const { data: createdConv, error: convCreateErr } = await supabase
           .from('conversations')
           .insert({
@@ -143,7 +198,25 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: convCreateErr.message }, { status: 500 })
         }
         conversationId = createdConv.id
+        resolvedRecipientId = customerId === senderId ? ownerId : customerId
       }
+    } else {
+      // Verify sender is an authorized participant of this conversation
+      const { data: conv, error: convErr } = await supabase
+        .from('conversations')
+        .select('id, customer_id, owner_id')
+        .eq('id', conversationId)
+        .single()
+
+      if (convErr || !conv) {
+        return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
+      }
+
+      if (conv.customer_id !== senderId && conv.owner_id !== senderId && authResult.context.profile.role !== 'admin') {
+        return NextResponse.json({ error: 'Forbidden: You are not a participant in this conversation' }, { status: 403 })
+      }
+
+      resolvedRecipientId = conv.customer_id === senderId ? conv.owner_id : conv.customer_id
     }
 
     // Insert message into conversation
@@ -169,12 +242,12 @@ export async function POST(request: NextRequest) {
       .eq('id', conversationId)
 
     // Notify recipient
-    if (recipient_id) {
+    if (resolvedRecipientId && resolvedRecipientId !== senderId) {
       await supabase.from('notifications').insert({
-        user_id: recipient_id,
+        user_id: resolvedRecipientId,
         title: 'New Message',
-        message: `${authResult.context.profile.full_name}: ${content.trim().slice(0, 80)}...`,
-        link: authResult.context.profile.role === 'owner' ? '/customer?tab=messages' : '/owner?tab=messages',
+        message: `${authResult.context.profile.full_name}: ${content.trim().slice(0, 80)}`,
+        link: authResult.context.profile.role === 'owner' ? '/customer?tab=inquiries' : '/owner?tab=inquiries',
         type: 'new_message',
       })
     }

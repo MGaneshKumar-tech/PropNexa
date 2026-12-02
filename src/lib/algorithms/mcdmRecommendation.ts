@@ -41,6 +41,13 @@ export interface CustomerRequirement {
   bathrooms?: number
   min_area_sqft?: number
   amenities?: string[]
+  mandatory_flags?: {
+    location?: boolean
+    budget?: boolean
+    bedrooms?: boolean
+    property_type?: boolean
+    amenities?: boolean
+  }
 }
 
 export interface PropertyListing {
@@ -51,10 +58,10 @@ export interface PropertyListing {
   sub_category?: string
   listing_type: 'sale' | 'rent' | 'lease'
   price: number
-  security_deposit?: number
-  area_sqft: number
-  bedrooms: number
-  bathrooms?: number
+  security_deposit?: number | null
+  area_sqft?: number | null
+  bedrooms?: number | null
+  bathrooms?: number | null
 
   address?: string
   city: string
@@ -208,7 +215,8 @@ export function scorePropertyType(
  * - Difference of 2 BHK: 40
  * - Difference of > 2 BHK: 10
  */
-export function scoreBedrooms(propBedrooms: number, reqBedrooms: number = 0): number {
+export function scoreBedrooms(propBedrooms?: number | null, reqBedrooms: number = 0): number {
+  if (propBedrooms === null || propBedrooms === undefined) return 0
   if (reqBedrooms === 0 && propBedrooms === 0) return 100
 
   const diff = Math.abs(propBedrooms - reqBedrooms)
@@ -228,18 +236,25 @@ export function scoreAmenities(propAmenities: string[], reqAmenities?: string[])
     return 100
   }
 
-  const propSet = new Set(
-    (Array.isArray(propAmenities) ? propAmenities : []).map((a) => normalizeString(a))
-  )
+  const normalizedPropAmenities = (Array.isArray(propAmenities) ? propAmenities : [])
+    .map((a) => normalizeString(a))
+    .filter(Boolean)
+  const propSet = new Set(normalizedPropAmenities)
+
+  const normalizedReq = reqAmenities.map((a) => normalizeString(a)).filter(Boolean)
+  if (normalizedReq.length === 0) return 100
 
   let matchedCount = 0
-  for (const reqAmenity of reqAmenities) {
-    if (propSet.has(normalizeString(reqAmenity))) {
+  for (const reqAmenity of normalizedReq) {
+    if (
+      propSet.has(reqAmenity) ||
+      normalizedPropAmenities.some((p) => p.includes(reqAmenity) || reqAmenity.includes(p))
+    ) {
       matchedCount++
     }
   }
 
-  return Math.round((matchedCount / reqAmenities.length) * 100)
+  return Math.round((matchedCount / normalizedReq.length) * 100)
 }
 
 /**
@@ -263,12 +278,6 @@ export function evaluatePropertyMatch(
   const isExpired = property.expires_at ? new Date(property.expires_at) < new Date() : false
   const isAvailable = property.status === 'published' && !isExpired
 
-  const isMandatoryMatch =
-    isAvailable &&
-    normPropListing === normReqListing &&
-    normPropCat === normReqCat &&
-    (requirement.flexible_budget || property.price <= requirement.max_budget)
-
   // Compute individual criterion scores
   const locScore = scoreLocation(
     property.city,
@@ -291,15 +300,57 @@ export function evaluatePropertyMatch(
     requirement.property_type
   )
 
+  const hasBedrooms = property.bedrooms !== null && property.bedrooms !== undefined
   const bedScore = scoreBedrooms(property.bedrooms, requirement.bedrooms)
 
-  const parsedAmenities = Array.isArray(property.amenities)
-    ? property.amenities
-    : typeof property.amenities === 'string'
-    ? JSON.parse(property.amenities || '[]')
-    : []
+  let parsedAmenities: string[] = []
+  if (Array.isArray(property.amenities)) {
+    parsedAmenities = property.amenities
+  } else if (typeof property.amenities === 'string') {
+    try {
+      const parsed = JSON.parse(property.amenities || '[]')
+      parsedAmenities = Array.isArray(parsed) ? parsed : []
+    } catch {
+      parsedAmenities = property.amenities.split(',').map((s) => s.trim()).filter(Boolean)
+    }
+  }
 
   const amenScore = scoreAmenities(parsedAmenities, requirement.amenities)
+
+  const flags = requirement.mandatory_flags || {}
+  const minLocThreshold = normalizeString(requirement.locality) ? 85 : 65
+  const locationPass = !flags.location || locScore >= minLocThreshold
+  const budgetPass = !flags.budget || property.price <= requirement.max_budget
+  const typePass =
+    !flags.property_type || !normalizeString(requirement.property_type) || typeScore >= 80
+  const bedroomsPass =
+    !flags.bedrooms ||
+    !requirement.bedrooms ||
+    requirement.bedrooms <= 0 ||
+    (hasBedrooms && Number(property.bedrooms) >= requirement.bedrooms)
+  const amenitiesPass =
+    !flags.amenities ||
+    !requirement.amenities ||
+    requirement.amenities.length === 0 ||
+    amenScore === 100
+  const areaPass =
+    !requirement.min_area_sqft ||
+    requirement.min_area_sqft <= 0 ||
+    (property.area_sqft !== null &&
+      property.area_sqft !== undefined &&
+      property.area_sqft >= requirement.min_area_sqft)
+
+  const isMandatoryMatch =
+    isAvailable &&
+    normPropListing === normReqListing &&
+    normPropCat === normReqCat &&
+    (requirement.flexible_budget || property.price <= requirement.max_budget) &&
+    locationPass &&
+    budgetPass &&
+    typePass &&
+    bedroomsPass &&
+    amenitiesPass &&
+    areaPass
 
   // Weighted Sum Model (WSM) calculation:
   // Final Score = Sum of (Criterion Weight * Criterion Score)
@@ -321,7 +372,7 @@ export function evaluatePropertyMatch(
     { name: 'Location', score: locScore },
     { name: 'Budget', score: budgetScore },
     { name: 'Property Type', score: typeScore },
-    { name: 'Bedrooms', score: bedScore },
+    { name: hasBedrooms ? 'Bedrooms' : 'Bedrooms (Not provided)', score: bedScore },
     { name: 'Amenities', score: amenScore },
   ]
 
@@ -339,13 +390,28 @@ export function evaluatePropertyMatch(
       explanation = `Listing type (${property.listing_type}) does not match required (${requirement.transaction_type}).`
     else if (normPropCat !== normReqCat)
       explanation = `Property category (${property.category}) does not match requested (${requirement.category}).`
+    else if (!locationPass)
+      explanation = `Location (${property.city}${property.locality ? `, ${property.locality}` : ''}) does not satisfy mandatory location filter.`
+    else if (!bedroomsPass)
+      explanation = hasBedrooms
+        ? `Property has ${property.bedrooms} bedroom(s), below mandatory minimum of ${requirement.bedrooms}.`
+        : 'Bedroom count is not provided on this listing and cannot satisfy a mandatory bedroom requirement.'
+    else if (!areaPass)
+      explanation =
+        property.area_sqft == null
+          ? 'Floor area is not provided on this listing and cannot satisfy the minimum area constraint.'
+          : `Property area (${property.area_sqft} sq.ft) is below minimum required (${requirement.min_area_sqft} sq.ft).`
+    else if (!typePass)
+      explanation = `Property type (${property.sub_category || property.category}) does not match mandatory type (${requirement.property_type}).`
+    else if (!amenitiesPass)
+      explanation = 'Listing does not include all mandatory requested amenities.'
     else explanation = `Property price exceeds strict budget limit of ₹${requirement.max_budget.toLocaleString()}.`
   } else {
     const highlights: string[] = []
     if (locScore >= 85) highlights.push('exact location alignment')
     if (budgetScore === 100) highlights.push('comfortably within budget')
     if (typeScore === 100) highlights.push('matching property configuration')
-    if (bedScore === 100) highlights.push('exact bedroom match')
+    if (hasBedrooms && bedScore === 100) highlights.push('exact bedroom match')
     if (amenScore >= 80) highlights.push('high amenity overlap')
 
     explanation = highlights.length > 0

@@ -69,30 +69,10 @@ export async function GET(
       return NextResponse.json({ success: true, transparency: rpcData })
     }
 
-    // 3. Resilient Fallback: Server-side query with absolute zero identity leakage
-    // A. Calculate genuine active unique customer interest
-    const [
-      { data: convs },
-      { data: activeOffersData },
-      { data: visitUsers },
-      { data: savedUsers },
-    ] = await Promise.all([
-      supabase.from('conversations').select('customer_id').eq('property_id', propertyId),
-      supabase.from('offers').select('customer_id').eq('property_id', propertyId).in('status', ['pending', 'countered', 'accepted']),
-      supabase.from('visit_bookings').select('customer_id').eq('property_id', propertyId).in('status', ['pending', 'confirmed', 'rescheduled', 'completed']),
-      supabase.from('saved_properties').select('user_id').eq('property_id', propertyId),
-    ])
-
-    const uniqueCustomers = new Set<string>()
-    convs?.forEach((c: { customer_id: string }) => uniqueCustomers.add(c.customer_id))
-    activeOffersData?.forEach((o: { customer_id: string }) => uniqueCustomers.add(o.customer_id))
-    visitUsers?.forEach((v: { customer_id: string }) => uniqueCustomers.add(v.customer_id))
-    savedUsers?.forEach((s: { user_id: string }) => uniqueCustomers.add(s.user_id))
-
-    // B. Eligible active offers with explicit customer consent
-    const { data: activeOffers, error: offersErr } = await supabase
+    // 3. Resilient Fallback: Consent-only, per-customer highest-offer aggregation with zero PII
+    const { data: consentedOffers, error: offersErr } = await supabase
       .from('offers')
-      .select('offer_amount, created_at')
+      .select('customer_id, offer_amount, created_at')
       .eq('property_id', propertyId)
       .in('status', ['pending', 'countered'])
       .eq('is_anonymous_consented', true)
@@ -102,10 +82,35 @@ export async function GET(
       return NextResponse.json({ error: offersErr.message }, { status: 500 })
     }
 
-    const anonymousOffers = (activeOffers || []).map((o, idx) => ({
+    const perCustomerMap = new Map<string, { customer_id: string; offer_amount: number; created_at: string }>()
+    for (const o of consentedOffers || []) {
+      if (!o.customer_id) continue
+      const amount = Number(o.offer_amount)
+      const createdAt = o.created_at || ''
+      const existing = perCustomerMap.get(o.customer_id)
+      if (
+        !existing ||
+        amount > existing.offer_amount ||
+        (amount === existing.offer_amount && createdAt < existing.created_at)
+      ) {
+        perCustomerMap.set(o.customer_id, {
+          customer_id: o.customer_id,
+          offer_amount: amount,
+          created_at: createdAt,
+        })
+      }
+    }
+
+    const orderedDistinctOffers = Array.from(perCustomerMap.values()).sort((a, b) => {
+      if (b.offer_amount !== a.offer_amount) return b.offer_amount - a.offer_amount
+      if (a.created_at !== b.created_at) return a.created_at.localeCompare(b.created_at)
+      return a.customer_id.localeCompare(b.customer_id)
+    })
+
+    const anonymousOffers = orderedDistinctOffers.map((o, idx) => ({
       rank: idx + 1,
       label: generateAnonymousLabel(idx),
-      amount: Number(o.offer_amount),
+      amount: o.offer_amount,
       created_at: o.created_at,
     }))
 
@@ -115,7 +120,7 @@ export async function GET(
       success: true,
       transparency: {
         enabled: true,
-        interest_count: uniqueCustomers.size,
+        interest_count: perCustomerMap.size,
         active_offers_count: anonymousOffers.length,
         highest_offer: highestOffer,
         highest_active_offer: highestOffer,

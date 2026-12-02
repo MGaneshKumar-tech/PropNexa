@@ -1,183 +1,198 @@
--- ========================================================
--- PROPNEXA MIGRATION 06: OFFER TRANSPARENCY, OWNER EDITING & AUTH HARDENING
--- Non-destructive, idempotent migration:
--- 1. Adds transparency & demo columns with performant indexes
--- 2. Hardened SECURITY DEFINER auth trigger (prevents admin escalation, protects role integrity)
--- 3. Hardened SECURITY DEFINER offer transparency RPC with strict status checks and zero PII leakage
--- ========================================================
+-- ============================================================================
+-- PropNexa Migration 06: Offer Transparency, Owner Editing & Admin Bootstrap
+-- Dependencies: Migrations 01, 02, 03, 04 (public.offers, properties.expires_at)
+-- Safe, additive, idempotent migration (preserves all existing data).
+-- ============================================================================
 
--- 1. Property Offer Transparency & Demo Flag
-ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS show_offers_and_interests BOOLEAN DEFAULT FALSE;
-ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS is_demo BOOLEAN DEFAULT FALSE;
+-- 1. OWNER TRANSPARENCY & DEMO LISTING COLUMNS ON PUBLIC.PROPERTIES
+ALTER TABLE public.properties
+    ADD COLUMN IF NOT EXISTS show_offers_and_interests BOOLEAN NOT NULL DEFAULT FALSE;
 
--- 2. Customer Offer Anonymity Consent
-ALTER TABLE public.offers ADD COLUMN IF NOT EXISTS is_anonymous_consented BOOLEAN DEFAULT FALSE;
+ALTER TABLE public.properties
+    ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
 
--- 3. Performance Indexes for Query Optimization
-CREATE INDEX IF NOT EXISTS idx_properties_transparency ON public.properties(show_offers_and_interests);
-CREATE INDEX IF NOT EXISTS idx_offers_transparency ON public.offers(property_id, status, is_anonymous_consented);
+-- Ensure existing owner update policy includes WITH CHECK while triggers enforce verification rules
+DROP POLICY IF EXISTS "Owners update own properties" ON public.properties;
+CREATE POLICY "Owners update own properties" ON public.properties
+    FOR UPDATE
+    USING (auth.uid() = owner_id)
+    WITH CHECK (auth.uid() = owner_id);
 
--- 4. Hardened Authentication Profile Creation Trigger
--- - Clamps client metadata: Only allows 'customer' or 'owner'; prevents 'admin' escalation.
--- - Idempotent ON CONFLICT (id) DO UPDATE without altering existing role.
--- - Avoids generic exception swallowing to prevent creating orphaned auth users without profiles.
--- - Hardened with fixed search_path = public, pg_temp.
-CREATE OR REPLACE FUNCTION public.handle_new_user()
+-- 2. CUSTOMER ANONYMOUS TRANSPARENCY CONSENT ON PUBLIC.OFFERS
+ALTER TABLE public.offers
+    ADD COLUMN IF NOT EXISTS is_anonymous_consented BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Partial index to speed up public transparency queries on eligible consented offers
+CREATE INDEX IF NOT EXISTS idx_offers_property_public_transparency
+    ON public.offers (property_id, offer_amount DESC, created_at ASC)
+    WHERE status IN ('pending', 'countered') AND is_anonymous_consented = TRUE;
+
+-- Upgrade offer update trigger from Migration 04 to also protect customer-only consent field
+CREATE OR REPLACE FUNCTION public.enforce_offer_update_permissions()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-    requested_role TEXT;
-    assigned_role TEXT;
-    extracted_name TEXT;
-    extracted_phone TEXT;
+    acting_role TEXT;
 BEGIN
-    -- Extract and sanitize requested role from signup metadata
-    requested_role := LOWER(COALESCE(NEW.raw_user_meta_data->>'role', 'customer'));
-    
-    -- Security Rule: Public registration may ONLY assign 'owner' if explicitly requested.
-    -- Any attempt to request 'admin', 'moderator', or invalid strings is clamped to 'customer'.
-    IF requested_role = 'owner' THEN
-        assigned_role := 'owner';
-    ELSE
-        assigned_role := 'customer';
+    IF auth.uid() IS NOT NULL THEN
+        SELECT role INTO acting_role FROM public.profiles WHERE id = auth.uid();
+
+        IF acting_role IS DISTINCT FROM 'admin' THEN
+            IF NEW.property_id IS DISTINCT FROM OLD.property_id
+               OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
+               OR NEW.owner_id IS DISTINCT FROM OLD.owner_id
+               OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+                RAISE EXCEPTION 'Security Violation: Offer property and participant identifiers are immutable.';
+            END IF;
+
+            IF auth.uid() = OLD.customer_id AND auth.uid() <> OLD.owner_id THEN
+                IF NEW.offer_amount IS DISTINCT FROM OLD.offer_amount THEN
+                    RAISE EXCEPTION 'Security Violation: Submitted offer_amount cannot be altered directly. Withdraw and submit a new offer instead.';
+                END IF;
+
+                IF NEW.counter_amount IS DISTINCT FROM OLD.counter_amount
+                   OR NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
+                    RAISE EXCEPTION 'Security Violation: Customers cannot modify owner-controlled counter_amount or expires_at fields.';
+                END IF;
+
+                IF NEW.status IS DISTINCT FROM OLD.status THEN
+                    IF NEW.status = 'withdrawn' AND OLD.status IN ('pending', 'countered') THEN
+                        NULL; -- Permitted customer withdrawal
+                    ELSIF NEW.status IN ('accepted', 'rejected') AND OLD.status = 'countered' THEN
+                        NULL; -- Permitted customer response to counteroffer
+                    ELSE
+                        RAISE EXCEPTION 'Security Violation: Customers cannot transition offer status from % to %.', OLD.status, NEW.status;
+                    END IF;
+                END IF;
+            ELSIF auth.uid() = OLD.owner_id AND auth.uid() <> OLD.customer_id THEN
+                IF NEW.offer_amount IS DISTINCT FROM OLD.offer_amount THEN
+                    RAISE EXCEPTION 'Security Violation: Property owners cannot modify the customer offer_amount.';
+                END IF;
+
+                IF NEW.is_anonymous_consented IS DISTINCT FROM OLD.is_anonymous_consented THEN
+                    RAISE EXCEPTION 'Security Violation: Only the submitting customer can modify offer public transparency consent.';
+                END IF;
+
+                IF NEW.status IS DISTINCT FROM OLD.status THEN
+                    IF NEW.status = 'countered' AND OLD.status IN ('pending', 'countered') THEN
+                        IF NEW.counter_amount IS NULL OR NEW.counter_amount <= 0 THEN
+                            RAISE EXCEPTION 'Validation Error: Counteroffer requires a positive counter_amount.';
+                        END IF;
+                    ELSIF NEW.status IN ('accepted', 'rejected') AND OLD.status IN ('pending', 'countered') THEN
+                        NULL; -- Permitted owner resolution
+                    ELSE
+                        RAISE EXCEPTION 'Security Violation: Owners cannot transition offer status from % to %.', OLD.status, NEW.status;
+                    END IF;
+                END IF;
+            END IF;
+        END IF;
     END IF;
 
-    -- Extract full name or fallback gracefully to email prefix
-    extracted_name := COALESCE(
-        NULLIF(TRIM(NEW.raw_user_meta_data->>'full_name'), ''),
-        SPLIT_PART(NEW.email, '@', 1),
-        'User'
-    );
-
-    extracted_phone := NULLIF(TRIM(NEW.raw_user_meta_data->>'phone'), '');
-
-    INSERT INTO public.profiles (id, email, full_name, phone, role)
-    VALUES (
-        NEW.id,
-        NEW.email,
-        extracted_name,
-        extracted_phone,
-        assigned_role
-    )
-    ON CONFLICT (id) DO UPDATE
-    SET email = EXCLUDED.email,
-        full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), public.profiles.full_name),
-        phone = COALESCE(EXCLUDED.phone, public.profiles.phone),
-        updated_at = NOW();
-
-    -- Role is intentionally NOT updated on conflict, preserving existing administrative or owner privileges.
+    NEW.updated_at = NOW();
     RETURN NEW;
 END;
 $$;
 
--- Re-attach trigger safely
-DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
-CREATE TRIGGER on_auth_user_created
-    AFTER INSERT ON auth.users
-    FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
-
--- 5. Secure Public Property Interest & Offer Transparency RPC Function
--- Requirements & Security Guarantees:
--- - Hardened with fixed search_path = public, pg_temp.
--- - Validates that the property exists, is actively 'published', and is not expired.
--- - Respects owner visibility: Returns enabled=false if show_offers_and_interests is false.
--- - Filters offer data strictly to active offers ('pending', 'countered') where is_anonymous_consented = TRUE.
--- - Excludes cancelled/rejected visits and withdrawn/rejected offers from interest calculations.
--- - Formats anonymous labels safely for any number of offers ('Customer A'..'Z', 'Customer AA'..'ZZ', etc.).
--- - NEVER exposes customer UUIDs, names, emails, phones, notes, or private conversations.
--- - Returns both snake_case and alternate naming conventions for seamless client interoperability.
+-- 3. PUBLIC ANONYMOUS OFFER TRANSPARENCY RPC
+-- Uses public.offers.offer_amount (from Migration 04), NOT offers.amount.
+-- Privacy guarantees:
+--   - Respects owner opt-in toggle (show_offers_and_interests), published status, and expiry.
+--   - Counts interest_count strictly from distinct consenting customers with active eligible offers.
+--   - Never exposes private conversations, visit_bookings, saved_properties, or non-consented offers.
+--   - Aggregates to one highest eligible consented offer per distinct customer_id.
+--   - Never exposes customer_id, names, emails, phones, or private offer notes.
 CREATE OR REPLACE FUNCTION public.get_public_property_transparency(p_property_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql
+STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-    v_show BOOLEAN;
-    v_status TEXT;
-    v_expires_at TIMESTAMPTZ;
-    v_interest_count INTEGER;
-    v_offers_json JSONB;
-    v_highest_offer NUMERIC;
+    v_prop RECORD;
+    v_interest_count INTEGER := 0;
+    v_offers_json JSONB := '[]'::jsonb;
+    v_highest_offer NUMERIC := NULL;
 BEGIN
-    -- 1. Check property existence, published status, and owner transparency flag
-    SELECT show_offers_and_interests, status, expires_at
-    INTO v_show, v_status, v_expires_at
-    FROM public.properties
-    WHERE id = p_property_id;
-
-    -- If property does not exist in the database
-    IF v_show IS NULL THEN
+    IF p_property_id IS NULL THEN
         RETURN jsonb_build_object(
-            'enabled', false,
+            'enabled', FALSE,
             'message', 'Property listing not found.'
         );
     END IF;
 
-    -- Inactive, archived, draft, or expired listings cannot expose public offer data
-    IF v_status IS DISTINCT FROM 'published' OR (v_expires_at IS NOT NULL AND v_expires_at < NOW()) THEN
+    -- 1. Validate property existence, published status, expiry, and owner transparency toggle
+    SELECT id, status, expires_at, show_offers_and_interests
+    INTO v_prop
+    FROM public.properties
+    WHERE id = p_property_id;
+
+    IF NOT FOUND THEN
         RETURN jsonb_build_object(
-            'enabled', false,
+            'enabled', FALSE,
+            'message', 'Property listing not found.'
+        );
+    END IF;
+
+    IF v_prop.status IS DISTINCT FROM 'published'
+       OR (v_prop.expires_at IS NOT NULL AND v_prop.expires_at <= NOW()) THEN
+        RETURN jsonb_build_object(
+            'enabled', FALSE,
             'message', 'Offer transparency is not active for this listing.'
         );
     END IF;
 
-    -- If the property owner has disabled public visibility
-    IF v_show IS NOT TRUE THEN
+    IF COALESCE(v_prop.show_offers_and_interests, FALSE) IS NOT TRUE THEN
         RETURN jsonb_build_object(
-            'enabled', false,
+            'enabled', FALSE,
             'message', 'Owner has disabled public offer transparency for this listing.'
         );
     END IF;
 
-    -- 2. Calculate genuine interested unique customers
-    -- Counts distinct active customer interactions:
-    -- - Customers with private conversations for this property
-    -- - Customers who submitted an active or accepted offer (pending, countered, accepted)
-    -- - Customers who booked an active or completed visit (pending, confirmed, rescheduled, completed; ignores cancelled/rejected)
-    -- - Customers who saved/favorited this property
-    SELECT COUNT(DISTINCT uid) INTO v_interest_count FROM (
-        SELECT customer_id AS uid FROM public.conversations WHERE property_id = p_property_id
-        UNION
-        SELECT customer_id AS uid FROM public.offers 
-        WHERE property_id = p_property_id 
-          AND status IN ('pending', 'countered', 'accepted')
-        UNION
-        SELECT customer_id AS uid FROM public.visit_bookings 
-        WHERE property_id = p_property_id 
-          AND status IN ('pending', 'confirmed', 'rescheduled', 'completed')
-        UNION
-        SELECT user_id AS uid FROM public.saved_properties WHERE property_id = p_property_id
-    ) t;
+    -- 2. Count distinct consenting customers with active eligible offers ONLY
+    SELECT COUNT(DISTINCT customer_id) INTO v_interest_count
+    FROM public.offers
+    WHERE property_id = p_property_id
+      AND customer_id IS NOT NULL
+      AND status IN ('pending', 'countered')
+      AND is_anonymous_consented = TRUE;
 
-    -- 3. Retrieve active, consented offers sorted descending by amount with deterministic tie-breaker
-    -- Anonymous labels scale cleanly:
-    -- 1..26 -> Customer A .. Customer Z
-    -- 27..702 -> Customer AA .. Customer ZZ
-    -- 703+ -> Customer 703
+    -- 3. Aggregate to one highest eligible consented offer per distinct customer
     SELECT COALESCE(
         jsonb_agg(
             jsonb_build_object(
                 'rank', row_num,
-                'label', CASE 
-                    WHEN row_num <= 26 THEN 'Customer ' || CHR(64 + row_num)
-                    WHEN row_num <= 702 THEN 'Customer ' || CHR(64 + ((row_num - 1) / 26)) || CHR(65 + ((row_num - 1) % 26))
-                    ELSE 'Customer ' || row_num::text
+                'label', CASE
+                    WHEN row_num <= 26 THEN 'Customer ' || CHR((64 + row_num)::INTEGER)
+                    WHEN row_num <= 702 THEN 'Customer ' || CHR((64 + ((row_num - 1) / 26))::INTEGER) || CHR((65 + ((row_num - 1) % 26))::INTEGER)
+                    ELSE 'Customer ' || row_num::TEXT
                 END,
                 'amount', offer_amount,
                 'created_at', created_at
-            ) ORDER BY offer_amount DESC, created_at ASC
-        ), '[]'::jsonb
+            ) ORDER BY row_num ASC
+        ),
+        '[]'::jsonb
     ) INTO v_offers_json
     FROM (
-        SELECT offer_amount, created_at, ROW_NUMBER() OVER (ORDER BY offer_amount DESC, created_at ASC) AS row_num
-        FROM public.offers
-        WHERE property_id = p_property_id
-          AND status IN ('pending', 'countered')
-          AND is_anonymous_consented = TRUE
+        SELECT
+            offer_amount,
+            created_at,
+            ROW_NUMBER() OVER (ORDER BY offer_amount DESC, created_at ASC, customer_id ASC) AS row_num
+        FROM (
+            SELECT DISTINCT ON (o.customer_id)
+                o.customer_id,
+                o.offer_amount,
+                o.created_at
+            FROM public.offers o
+            WHERE o.property_id = p_property_id
+              AND o.customer_id IS NOT NULL
+              AND o.status IN ('pending', 'countered')
+              AND o.is_anonymous_consented = TRUE
+            ORDER BY o.customer_id, o.offer_amount DESC, o.created_at ASC
+        ) per_customer
     ) sub;
 
     -- 4. Determine highest active consented offer
@@ -187,9 +202,9 @@ BEGIN
         v_highest_offer := NULL;
     END IF;
 
-    -- 5. Return sanitized public transparency response
+    -- 5. Return complete JSON payload expected by /api/properties/[id]/transparency and UI
     RETURN jsonb_build_object(
-        'enabled', true,
+        'enabled', TRUE,
         'interest_count', COALESCE(v_interest_count, 0),
         'active_offers_count', COALESCE(jsonb_array_length(v_offers_json), 0),
         'highest_offer', v_highest_offer,
@@ -200,13 +215,13 @@ BEGIN
 END;
 $$;
 
--- Revoke default public execution privileges and explicitly grant to authorized roles
 REVOKE ALL ON FUNCTION public.get_public_property_transparency(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_public_property_transparency(UUID) TO anon, authenticated, service_role;
 
--- 6. Enforce Single Administrator Constraint & Bootstrap Support
-CREATE UNIQUE INDEX IF NOT EXISTS idx_single_admin 
-    ON public.profiles ((role = 'admin')) 
+-- 4. SINGLE-ADMIN CONSTRAINT & HARDENED BOOTSTRAP RPC
+-- Enforces at most one platform administrator across public.profiles
+CREATE UNIQUE INDEX IF NOT EXISTS idx_single_admin
+    ON public.profiles ((role = 'admin'))
     WHERE role = 'admin';
 
 CREATE OR REPLACE FUNCTION public.bootstrap_admin(admin_email TEXT)
@@ -220,38 +235,50 @@ DECLARE
     target_user_id UUID;
     sanitized_email TEXT;
 BEGIN
-    -- Concurrency guard: serializes concurrent bootstrap attempts
+    -- Prevent concurrent race conditions during first-admin setup
     PERFORM pg_advisory_xact_lock(hashtext('propnexa_admin_bootstrap_lock'));
 
-    sanitized_email := LOWER(TRIM(admin_email));
+    sanitized_email := LOWER(TRIM(COALESCE(admin_email, '')));
 
-    SELECT COUNT(*) INTO existing_admin_count 
-    FROM public.profiles 
+    IF sanitized_email = '' OR POSITION('@' IN sanitized_email) = 0 THEN
+        RAISE EXCEPTION 'A valid registered email address is required for admin bootstrap.';
+    END IF;
+
+    SELECT COUNT(*) INTO existing_admin_count
+    FROM public.profiles
     WHERE role = 'admin';
 
     IF existing_admin_count > 0 THEN
         RAISE EXCEPTION 'Administrator account already established. System enforces exactly one platform administrator.';
     END IF;
 
-    SELECT id INTO target_user_id 
-    FROM public.profiles 
+    SELECT id INTO target_user_id
+    FROM public.profiles
     WHERE LOWER(email) = sanitized_email;
 
     IF target_user_id IS NULL THEN
-        RAISE EXCEPTION 'User with email % was not found in profiles. Please register the user account first via /register.', admin_email;
+        RAISE EXCEPTION 'User with email % was not found in profiles. Register at /register first.', admin_email;
     END IF;
 
-    UPDATE public.profiles 
-    SET role = 'admin', updated_at = NOW() 
+    UPDATE public.profiles
+    SET role = 'admin', updated_at = NOW()
     WHERE id = target_user_id;
 
     RETURN 'SUCCESS: ' || sanitized_email || ' is now the single platform administrator.';
 END;
 $$;
 
--- Restrict execution: Public and regular authenticated users cannot execute bootstrap_admin directly
+-- Strictly prohibit anon and authenticated users from executing bootstrap_admin
 REVOKE ALL ON FUNCTION public.bootstrap_admin(TEXT) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.bootstrap_admin(TEXT) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.bootstrap_admin(TEXT) TO service_role, postgres;
 
-
+-- 5. LOCK DOWN LEGACY promote_user_to_admin(TEXT) FROM MIGRATION 03 IF PRESENT
+DO $$
+BEGIN
+    IF to_regprocedure('public.promote_user_to_admin(text)') IS NOT NULL THEN
+        REVOKE ALL ON FUNCTION public.promote_user_to_admin(TEXT) FROM PUBLIC;
+        REVOKE EXECUTE ON FUNCTION public.promote_user_to_admin(TEXT) FROM anon, authenticated;
+        GRANT EXECUTE ON FUNCTION public.promote_user_to_admin(TEXT) TO service_role, postgres;
+    END IF;
+END $$;

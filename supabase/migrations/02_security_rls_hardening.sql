@@ -7,7 +7,11 @@
 
 -- 1. PREVENT OWNER SELF-APPROVAL OF PROPERTY LISTINGS
 CREATE OR REPLACE FUNCTION public.check_property_status_transition()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
 DECLARE
     current_user_role TEXT;
 BEGIN
@@ -17,7 +21,7 @@ BEGIN
     -- Check if status is transitioning to approved or published
     IF (NEW.verification_stage = 'approved' AND (OLD.verification_stage IS DISTINCT FROM 'approved')) OR
        (NEW.status = 'published' AND (OLD.status IS DISTINCT FROM 'published')) THEN
-        IF current_user_role IS DISTINCT FROM 'admin' THEN
+        IF auth.uid() IS NOT NULL AND current_user_role IS DISTINCT FROM 'admin' THEN
             RAISE EXCEPTION 'Security Violation: Only system administrators can approve properties or set status to published.';
         END IF;
     END IF;
@@ -26,39 +30,58 @@ BEGIN
     NEW.updated_at = NOW();
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 DROP TRIGGER IF EXISTS trg_check_property_status_transition ON public.properties;
 CREATE TRIGGER trg_check_property_status_transition
     BEFORE UPDATE ON public.properties
     FOR EACH ROW EXECUTE FUNCTION public.check_property_status_transition();
 
--- 2. PREVENT APPLICANT SELF-APPROVAL OF RENT/LEASE/SALE APPLICATIONS
+-- 2. PREVENT APPLICANT SELF-APPROVAL & LINKAGE TAMPERING ON APPLICATIONS
 CREATE OR REPLACE FUNCTION public.check_application_status_transition()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
 DECLARE
     current_user_role TEXT;
     is_owner BOOLEAN;
 BEGIN
-    SELECT role INTO current_user_role FROM public.profiles WHERE id = auth.uid();
+    IF auth.uid() IS NOT NULL THEN
+        SELECT role INTO current_user_role FROM public.profiles WHERE id = auth.uid();
 
-    -- Check if current authenticated user is the property owner
-    SELECT EXISTS(
-        SELECT 1 FROM public.properties p
-        WHERE p.id = NEW.property_id AND p.owner_id = auth.uid()
-    ) INTO is_owner;
+        IF current_user_role IS DISTINCT FROM 'admin' THEN
+            -- Prevent ownership-reference manipulation when applications UPDATE RLS has no WITH CHECK
+            IF NEW.id IS DISTINCT FROM OLD.id
+               OR NEW.property_id IS DISTINCT FROM OLD.property_id
+               OR NEW.applicant_id IS DISTINCT FROM OLD.applicant_id
+               OR NEW.application_type IS DISTINCT FROM OLD.application_type
+               OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+                RAISE EXCEPTION 'Security Violation: Application property, applicant, and immutable identifiers cannot be altered.';
+            END IF;
 
-    -- Applicants may only transition to 'withdrawn', never 'approved', 'under_review', etc.
-    IF auth.uid() = NEW.applicant_id AND current_user_role IS DISTINCT FROM 'admin' AND NOT is_owner THEN
-        IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status IS DISTINCT FROM 'withdrawn' THEN
-            RAISE EXCEPTION 'Security Violation: Applicants cannot modify application approval states. Permitted action is withdrawal only.';
+            -- Check ownership strictly against OLD.property_id
+            SELECT EXISTS(
+                SELECT 1 FROM public.properties p
+                WHERE p.id = OLD.property_id AND p.owner_id = auth.uid()
+            ) INTO is_owner;
+
+            -- Applicants (and any non-owner non-admin) may only keep status unchanged or set 'withdrawn'
+            IF NOT is_owner THEN
+                IF NEW.status IS DISTINCT FROM OLD.status THEN
+                    IF NOT (auth.uid() = OLD.applicant_id AND NEW.status = 'withdrawn') THEN
+                        RAISE EXCEPTION 'Security Violation: Applicants cannot modify application approval states. Permitted action is withdrawal only.';
+                    END IF;
+                END IF;
+            END IF;
         END IF;
     END IF;
 
     NEW.updated_at = NOW();
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 DROP TRIGGER IF EXISTS trg_check_application_status_transition ON public.applications;
 CREATE TRIGGER trg_check_application_status_transition
@@ -73,7 +96,7 @@ CREATE POLICY "Admins read audit logs" ON public.audit_logs FOR SELECT USING (
 
 DROP POLICY IF EXISTS "Users insert audit logs" ON public.audit_logs;
 CREATE POLICY "Users insert audit logs" ON public.audit_logs FOR INSERT WITH CHECK (
-    auth.uid() = user_id OR auth.uid() IS NOT NULL
+    auth.uid() IS NOT NULL AND (user_id IS NULL OR user_id = auth.uid())
 );
 
 -- 4. STORAGE BUCKETS PROVISIONING & POLICIES

@@ -133,13 +133,19 @@ export function compareProperties(
     categoryScore = subA === subB ? 100 : 70
   }
 
-  // 4. Area Similarity
-  const areaScore = calculateNormalizedNumericSimilarity(propA.area_sqft, propB.area_sqft)
+  // 4. Area Similarity (missing area_sqft on either listing is never treated as a match)
+  const areaScore =
+    propA.area_sqft != null && propB.area_sqft != null
+      ? calculateNormalizedNumericSimilarity(propA.area_sqft, propB.area_sqft)
+      : 0
 
-  // 5. Bedroom Similarity
-  const maxBeds = Math.max(propA.bedrooms, propB.bedrooms, 1)
-  const bedDiff = Math.abs(propA.bedrooms - propB.bedrooms)
-  const bedroomScore = Math.round(Math.max(0, 1 - bedDiff / maxBeds) * 100)
+  // 5. Bedroom Similarity (missing bedrooms on either listing is never treated as a match)
+  let bedroomScore = 0
+  if (propA.bedrooms != null && propB.bedrooms != null) {
+    const maxBeds = Math.max(propA.bedrooms, propB.bedrooms, 1)
+    const bedDiff = Math.abs(propA.bedrooms - propB.bedrooms)
+    bedroomScore = Math.round(Math.max(0, 1 - bedDiff / maxBeds) * 100)
+  }
 
   // 6. Amenities Jaccard Similarity
   const parsedA = Array.isArray(propA.amenities)

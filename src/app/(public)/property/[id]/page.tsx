@@ -1,6 +1,8 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
+import dynamic from 'next/dynamic'
+import Image from 'next/image'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import {
@@ -26,16 +28,32 @@ import {
   TrendingUp,
   Lock,
   Eye,
-  EyeOff
+  EyeOff,
+  ChevronLeft,
+  ChevronRight,
+  Video,
+  Edit3
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonVariants } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
-import { PropertyChatModal } from '@/components/ui/PropertyChatModal'
 import { createClient } from '@/lib/supabase/client'
+import { isVideoUrl } from '@/lib/supabase/storage'
+import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
 import type { User } from '@supabase/supabase-js'
+
+const PropertyChatModal = dynamic(
+  () => import('@/components/ui/PropertyChatModal').then((m) => m.PropertyChatModal),
+  { ssr: false }
+)
+
+const FALLBACK_PROPERTY_IMAGE =
+  'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1200&q=80'
+
+const canOptimizeImage = (url: string) =>
+  url.startsWith('/') || url.includes('supabase.co') || url.includes('images.unsplash.com')
 
 export interface PropertyDetailItem {
   id: string
@@ -44,10 +62,21 @@ export interface PropertyDetailItem {
   sub_category: string
   listing_type: string
   price: number
-  security_deposit?: number
-  area_sqft: number
-  bedrooms: number
-  bathrooms: number
+  security_deposit?: number | null
+  monthly_maintenance?: number | null
+  area_sqft: number | null
+  carpet_area?: number | null
+  bedrooms: number | null
+  bathrooms: number | null
+  balconies?: number | null
+  floor_number?: number | null
+  total_floors?: number | null
+  furnishing?: string | null
+  parking?: string | null
+  building_age?: string | null
+  landmark?: string | null
+  is_negotiable?: boolean
+  lease_duration?: string | null
   city: string
   locality?: string
   state: string
@@ -55,10 +84,14 @@ export interface PropertyDetailItem {
   address: string
   description: string
   verification_stage: string
+  raw_verification_stage?: string
+  status?: string
   owner_name: string
   owner_id?: string
   amenities: string[]
   images: string[]
+  hasRealPhotos?: boolean
+  videos: string[]
 }
 
 export default function PropertyDetailPage() {
@@ -68,6 +101,8 @@ export default function PropertyDetailPage() {
   const [isInquiryOpen, setIsInquiryOpen] = useState(false)
   const [isFavorite, setIsFavorite] = useState(false)
   const [activeImageIdx, setActiveImageIdx] = useState(0)
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({})
+  const [failedVideos, setFailedVideos] = useState<Record<string, boolean>>({})
 
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [userRole, setUserRole] = useState<'customer' | 'owner' | 'admin' | null>(null)
@@ -75,6 +110,8 @@ export default function PropertyDetailPage() {
 
   // Visit Booking Modal State
   const [isVisitModalOpen, setIsVisitModalOpen] = useState(false)
+  const [availableSlots, setAvailableSlots] = useState<Array<{ id: string; start_time: string; end_time: string }>>([])
+  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null)
   const [visitDate, setVisitDate] = useState('')
   const [visitStartTime, setVisitStartTime] = useState('10:00')
   const [visitEndTime, setVisitEndTime] = useState('11:00')
@@ -107,176 +144,287 @@ export default function PropertyDetailPage() {
   const [reportReason, setReportReason] = useState('incorrect_info')
   const [reportDetails, setReportDetails] = useState('')
   const [reportSuccess, setReportSuccess] = useState(false)
+  const [reportError, setReportError] = useState<string | null>(null)
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
 
+  const [isLoadingProperty, setIsLoadingProperty] = useState(true)
+  const [propertyNotFound, setPropertyNotFound] = useState(false)
   const [property, setProperty] = useState<PropertyDetailItem>({
     id: propertyId,
-    title: 'Modern 3BHK Apartment with Sea View',
-    category: 'Residential',
+    title: '',
+    category: 'residential',
     sub_category: 'Apartment',
     listing_type: 'rent',
-    price: 45000,
-    security_deposit: 150000,
-    area_sqft: 1850,
-    bedrooms: 3,
-    bathrooms: 3,
-    city: 'Chennai',
-    locality: 'Adyar',
-    state: 'Tamil Nadu',
-    pincode: '600020',
-    address: 'Gandhi Nagar, Adyar, Chennai, Tamil Nadu',
-    description: 'Beautifully designed 3 BHK apartment in Adyar, Chennai with sea views, power backup, covered car parking, and modular kitchen fittings.',
+    price: 0,
+    security_deposit: null,
+    monthly_maintenance: null,
+    area_sqft: null,
+    bedrooms: null,
+    bathrooms: null,
+    city: '',
+    locality: '',
+    state: '',
+    pincode: '',
+    address: '',
+    description: '',
     verification_stage: 'Owner-submitted listing',
-    owner_name: 'Dr. R. Sundaram (Owner)',
-    amenities: ['Power Backup', 'Covered Car Parking', 'Security Guard', 'Modular Kitchen', 'Sea View Balcony', 'Elevator'],
-    images: [
-      'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
-    ],
+    owner_name: 'Property Owner',
+    amenities: [],
+    images: [],
+    hasRealPhotos: false,
+    videos: [],
   })
 
   useEffect(() => {
+    let isCancelled = false
+
     async function loadPropertyAndUser() {
+      setIsLoadingProperty(true)
+      setPropertyNotFound(false)
+
+      // Validate UUID immediately before hitting network
+      if (!propertyId || propertyId.length !== 36 || !propertyId.includes('-')) {
+        setPropertyNotFound(true)
+        setIsLoadingProperty(false)
+        return
+      }
+
       try {
         const supabase = createClient()
-        const { data: { user } } = await supabase.auth.getUser()
+
+        // Fire primary property lookup, gallery, auth session, transparency, slots, and similarity in parallel
+        const authPromise = supabase.auth.getUser()
+        const propPromise = supabase
+          .from('properties')
+          .select('*, profiles:owner_id(full_name)')
+          .eq('id', propertyId)
+          .maybeSingle()
+        const imgsPromise = supabase
+          .from('property_images')
+          .select('image_url, is_primary, display_order')
+          .eq('property_id', propertyId)
+          .order('is_primary', { ascending: false })
+          .order('display_order', { ascending: true })
+        const transparencyPromise = fetch(`/api/properties/${propertyId}/transparency`).catch(() => null)
+        const similarityPromise = fetch(`/api/similarity?property_id=${propertyId}`).catch(() => null)
+        const slotsPromise = fetch(`/api/visits?view=slots&property_id=${propertyId}`).catch(() => null)
+
+        const [
+          { data: { user } },
+          { data: liveProp, error: propErr },
+          { data: propImgs },
+        ] = await Promise.all([authPromise, propPromise, imgsPromise])
+
+        if (isCancelled) return
+
+        if (propErr || !liveProp) {
+          setPropertyNotFound(true)
+          setIsLoadingProperty(false)
+          return
+        }
 
         if (user) {
           setCurrentUser(user)
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .single()
-
-          const resolvedRole = (profile?.role as 'customer' | 'owner' | 'admin') || 'customer'
-          setUserRole(resolvedRole)
+          if (liveProp.owner_id === user.id) {
+            setIsOwnerOfProperty(true)
+          }
         }
 
-        // Live Supabase lookup if propertyId is a valid UUID
-        if (propertyId && propertyId.length === 36 && propertyId.includes('-')) {
-          const { data: liveProp } = await supabase
-            .from('properties')
-            .select('*, profiles:owner_id(full_name)')
-            .eq('id', propertyId)
-            .maybeSingle()
+        const mediaRows = Array.isArray(propImgs) ? propImgs : []
+        const photoRows = mediaRows
+          .filter((img: any) => img?.image_url && !isVideoUrl(img.image_url))
+          .sort((a: any, b: any) => {
+            if (Boolean(a.is_primary) !== Boolean(b.is_primary)) return a.is_primary ? -1 : 1
+            return (a.display_order ?? 0) - (b.display_order ?? 0)
+          })
+        const videoRows = mediaRows
+          .filter((img: any) => img?.image_url && isVideoUrl(img.image_url))
+          .sort((a: any, b: any) => (a.display_order ?? 0) - (b.display_order ?? 0))
 
-          if (liveProp) {
-            // Check if current user is the owner
-            if (user && liveProp.owner_id === user.id) {
-              setIsOwnerOfProperty(true)
+        const realPhotos = photoRows.map((img: any) => img.image_url)
+        const realVideos = videoRows.map((vid: any) => vid.image_url)
+
+        setProperty({
+          id: liveProp.id,
+          title: liveProp.title,
+          category: liveProp.category,
+          sub_category: liveProp.sub_category,
+          listing_type: liveProp.listing_type,
+          price: Number(liveProp.price),
+          security_deposit:
+            liveProp.security_deposit != null && Number(liveProp.security_deposit) > 0
+              ? Number(liveProp.security_deposit)
+              : null,
+          monthly_maintenance:
+            liveProp.monthly_maintenance != null && Number(liveProp.monthly_maintenance) > 0
+              ? Number(liveProp.monthly_maintenance)
+              : null,
+          area_sqft:
+            typeof liveProp.area_sqft === 'number' && liveProp.area_sqft > 0
+              ? liveProp.area_sqft
+              : null,
+          carpet_area:
+            typeof liveProp.carpet_area === 'number' && liveProp.carpet_area > 0
+              ? liveProp.carpet_area
+              : null,
+          bedrooms:
+            typeof liveProp.bedrooms === 'number' && liveProp.bedrooms > 0
+              ? liveProp.bedrooms
+              : null,
+          bathrooms:
+            typeof liveProp.bathrooms === 'number' && liveProp.bathrooms > 0
+              ? liveProp.bathrooms
+              : null,
+          balconies:
+            typeof liveProp.balconies === 'number' && liveProp.balconies > 0
+              ? liveProp.balconies
+              : null,
+          floor_number:
+            typeof liveProp.floor_number === 'number' ? liveProp.floor_number : null,
+          total_floors:
+            typeof liveProp.total_floors === 'number' && liveProp.total_floors > 0
+              ? liveProp.total_floors
+              : null,
+          furnishing: liveProp.furnishing || null,
+          parking: liveProp.parking || null,
+          building_age: liveProp.building_age || null,
+          landmark: liveProp.landmark || null,
+          is_negotiable: Boolean(liveProp.is_negotiable),
+          lease_duration: liveProp.lease_duration || null,
+          city: liveProp.city,
+          locality: liveProp.locality || '',
+          state: liveProp.state,
+          pincode: liveProp.pincode,
+          address: liveProp.address,
+          description: liveProp.description,
+          verification_stage:
+            liveProp.verification_stage === 'approved' ? 'Admin Verified' : 'Owner-submitted listing',
+          raw_verification_stage: liveProp.verification_stage,
+          status: liveProp.status,
+          owner_name:
+            (Array.isArray(liveProp.profiles) ? liveProp.profiles[0]?.full_name : liveProp.profiles?.full_name) ||
+            'Property Owner',
+          owner_id: liveProp.owner_id,
+          amenities: Array.isArray(liveProp.amenities) ? liveProp.amenities : [],
+          images: realPhotos.length > 0 ? realPhotos : [FALLBACK_PROPERTY_IMAGE],
+          hasRealPhotos: realPhotos.length > 0,
+          videos: realVideos,
+        })
+        setActiveImageIdx(0)
+
+        // Show main property details immediately while secondary metadata resolves
+        setIsLoadingProperty(false)
+
+        // Record property view in background without blocking render
+        void supabase
+          .from('property_views')
+          .insert({ property_id: liveProp.id, viewer_id: user?.id || null })
+          .then(() => {}, () => {})
+
+        // Resolve profile, favorite status, transparency, and similar listings concurrently
+        await Promise.all([
+          (async () => {
+            if (!user) return
+            const [profile, favRes] = await Promise.all([
+              fetchOwnProfile(supabase, user.id),
+              supabase
+                .from('saved_properties')
+                .select('id')
+                .eq('user_id', user.id)
+                .eq('property_id', propertyId)
+                .maybeSingle(),
+            ])
+            if (isCancelled) return
+            setUserRole(profile?.role || 'customer')
+            if (favRes.data) setIsFavorite(true)
+          })(),
+          (async () => {
+            try {
+              const tRes = await transparencyPromise
+              if (tRes && tRes.ok && !isCancelled) {
+                const tData = await tRes.json()
+                const raw = tData.transparency || tData
+                setTransparencyData({
+                  enabled: Boolean(raw.enabled),
+                  interest_count: raw.interest_count || 0,
+                  active_offers_count: raw.active_offers_count || 0,
+                  highest_active_offer: raw.highest_active_offer ?? raw.highest_offer ?? null,
+                  anonymous_offers: (raw.anonymous_offers || raw.offers || []).map((o: any, idx: number) => ({
+                    rank: o.rank || idx + 1,
+                    label: o.label || `Customer ${String.fromCharCode(65 + idx)}`,
+                    amount: Number(o.amount || o.offer_amount || 0),
+                  })),
+                })
+              }
+            } catch (tErr) {
+              console.error('Failed to load transparency:', tErr)
             }
-
-            // Fetch property images
-            const { data: propImgs } = await supabase
-              .from('property_images')
-              .select('image_url')
-              .eq('property_id', propertyId)
-              .order('display_order', { ascending: true })
-
-            const realImages = (propImgs && propImgs.length > 0)
-              ? propImgs.map((img: any) => img.image_url)
-              : [
-                  'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
-                  'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
-                ]
-
-            setProperty({
-              id: liveProp.id,
-              title: liveProp.title,
-              category: liveProp.category,
-              sub_category: liveProp.sub_category,
-              listing_type: liveProp.listing_type,
-              price: Number(liveProp.price),
-              security_deposit: Number(liveProp.security_deposit || 0),
-              area_sqft: liveProp.area_sqft,
-              bedrooms: liveProp.bedrooms || 0,
-              bathrooms: liveProp.bathrooms || 0,
-              city: liveProp.city,
-              locality: liveProp.locality || '',
-              state: liveProp.state,
-              pincode: liveProp.pincode,
-              address: liveProp.address,
-              description: liveProp.description,
-              verification_stage: 'Owner-submitted listing',
-              owner_name: liveProp.profiles?.full_name || 'Property Owner',
-              owner_id: liveProp.owner_id,
-              amenities: Array.isArray(liveProp.amenities) ? liveProp.amenities : ['Power Backup', 'Security Guard'],
-              images: realImages,
-            })
-
-            // Record property view in database
-            await supabase.from('property_views').insert({
-              property_id: liveProp.id,
-              viewer_id: user?.id || null,
-            })
-          }
-
-          // Check favorite persistence
-          if (user) {
-            const { data: fav } = await supabase
-              .from('saved_properties')
-              .select('id')
-              .eq('user_id', user.id)
-              .eq('property_id', propertyId)
-              .maybeSingle()
-            if (fav) setIsFavorite(true)
-          }
-        }
-
-        // Fetch Transparency Data
-        try {
-          const tRes = await fetch(`/api/properties/${propertyId}/transparency`)
-          if (tRes.ok) {
-            const tData = await tRes.json()
-            const raw = tData.transparency || tData
-            setTransparencyData({
-              enabled: Boolean(raw.enabled),
-              interest_count: raw.interest_count || 0,
-              active_offers_count: raw.active_offers_count || 0,
-              highest_active_offer: raw.highest_active_offer ?? raw.highest_offer ?? null,
-              anonymous_offers: (raw.anonymous_offers || raw.offers || []).map((o: any, idx: number) => ({
-                rank: o.rank || idx + 1,
-                label: o.label || `Customer ${String.fromCharCode(65 + idx)}`,
-                amount: Number(o.amount || o.offer_amount || 0),
-              })),
-            })
-          }
-        } catch (tErr) {
-          console.error('Failed to load transparency:', tErr)
-        }
-
-        // Fetch Similar Properties
-        try {
-          const simRes = await fetch(`/api/similarity?property_id=${propertyId}`)
-          if (simRes.ok) {
-            const simData = await simRes.json()
-            setSimilarProps(simData.similarProperties || simData.similar_properties || [])
-          }
-        } catch (simErr) {
-          console.error('Failed to load similar properties:', simErr)
-        }
+          })(),
+          (async () => {
+            try {
+              const simRes = await similarityPromise
+              if (simRes && simRes.ok && !isCancelled) {
+                const simData = await simRes.json()
+                setSimilarProps(simData.similarProperties || simData.similar_properties || [])
+              }
+            } catch (simErr) {
+              console.error('Failed to load similar properties:', simErr)
+            }
+          })(),
+          (async () => {
+            try {
+              const sRes = await slotsPromise
+              if (sRes && sRes.ok && !isCancelled) {
+                const sData = await sRes.json()
+                setAvailableSlots(sData.slots || [])
+              }
+            } catch {
+              // Non-blocking
+            }
+          })(),
+        ])
       } catch (err) {
         console.error('Failed to load property details:', err)
+        if (!isCancelled) {
+          setPropertyNotFound(true)
+          setIsLoadingProperty(false)
+        }
       }
     }
     loadPropertyAndUser()
+
+    return () => {
+      isCancelled = true
+    }
   }, [propertyId])
 
   const handleToggleFavorite = async () => {
+    if (!currentUser) {
+      window.location.href = `/login?redirect=/property/${property.id}`
+      return
+    }
+    const prevFav = isFavorite
     const nextFav = !isFavorite
     setIsFavorite(nextFav)
     try {
       const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user && property.id.length === 36) {
+      if (property.id.length === 36) {
         if (nextFav) {
-          await supabase.from('saved_properties').insert({ user_id: user.id, property_id: property.id })
+          const { error } = await supabase
+            .from('saved_properties')
+            .insert({ user_id: currentUser.id, property_id: property.id })
+          if (error) throw error
         } else {
-          await supabase.from('saved_properties').delete().eq('user_id', user.id).eq('property_id', property.id)
+          const { error } = await supabase
+            .from('saved_properties')
+            .delete()
+            .eq('user_id', currentUser.id)
+            .eq('property_id', property.id)
+          if (error) throw error
         }
       }
     } catch (err) {
+      setIsFavorite(prevFav)
       console.error('Failed to toggle favorite:', err)
     }
   }
@@ -306,6 +454,7 @@ export default function PropertyDetailPage() {
           booking: {
             property_id: property.id,
             owner_id: property.owner_id || currentUser.id,
+            slot_id: selectedSlotId,
             start_time: startDateTime,
             end_time: endDateTime,
             notes: visitNotes,
@@ -398,6 +547,7 @@ export default function PropertyDetailPage() {
     }
 
     setIsSubmittingReport(true)
+    setReportError(null)
     try {
       const res = await fetch('/api/reports', {
         method: 'POST',
@@ -409,14 +559,59 @@ export default function PropertyDetailPage() {
         }),
       })
 
+      const data = await res.json().catch(() => ({}))
       if (res.ok) {
         setReportSuccess(true)
+      } else {
+        setReportError(data.error || 'Failed to submit listing report. Please try again.')
       }
     } catch (err) {
       console.error('Report submission failed:', err)
+      setReportError('Network error submitting report.')
     } finally {
       setIsSubmittingReport(false)
     }
+  }
+
+  if (isLoadingProperty) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
+        <Header />
+        <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 w-full space-y-6">
+          <div className="h-10 w-64 bg-gray-200 rounded-xl animate-pulse" />
+          <div className="h-96 w-full bg-gray-200 rounded-3xl animate-pulse" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-8 h-64 bg-gray-200 rounded-2xl animate-pulse" />
+            <div className="lg:col-span-4 h-64 bg-gray-200 rounded-2xl animate-pulse" />
+          </div>
+        </main>
+        <Footer />
+      </div>
+    )
+  }
+
+  if (propertyNotFound) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
+        <Header />
+        <main className="flex-1 max-w-2xl mx-auto px-4 py-20 flex flex-col items-center justify-center text-center space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-slate-100 text-[#0F2D4A] flex items-center justify-center">
+            <Building2 className="w-8 h-8 text-[#10B981]" />
+          </div>
+          <h1 className="text-2xl font-extrabold text-[#0F2D4A]">Property Listing Not Available</h1>
+          <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+            This property listing does not exist, has been removed, or is not currently published for public viewing.
+          </p>
+          <Link
+            href="/explore"
+            className={buttonVariants({ variant: 'primary', size: 'md', className: 'font-bold gap-2' })}
+          >
+            <ArrowLeft className="w-4 h-4" /> Return to Explore Properties
+          </Link>
+        </main>
+        <Footer />
+      </div>
+    )
   }
 
   return (
@@ -432,8 +627,8 @@ export default function PropertyDetailPage() {
               <Link href="/explore" className="text-xs text-gray-500 hover:text-[#10B981] flex items-center gap-1 font-semibold mr-2">
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to Explore
               </Link>
-              <Badge variant="mint" className="gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" /> Owner-submitted listing
+              <Badge variant={property.raw_verification_stage === 'approved' ? 'mint' : 'neutral'} className="gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" /> {property.verification_stage}
               </Badge>
               <Badge variant="neutral" className="uppercase text-[10px] tracking-wider font-extrabold">
                 {property.category} • {property.sub_category}
@@ -441,10 +636,18 @@ export default function PropertyDetailPage() {
               <Badge variant="emerald" className="uppercase text-[10px]">
                 For {property.listing_type}
               </Badge>
+              {isOwnerOfProperty && property.status && (
+                <Badge variant={property.status === 'published' ? 'emerald' : 'warning'} className="uppercase text-[10px]">
+                  Status: {property.status}
+                </Badge>
+              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F2D4A] tracking-tight">{property.title}</h1>
             <p className="text-xs text-gray-500 flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-gray-400" /> {property.address}
+              <MapPin className="w-3.5 h-3.5 text-gray-400" />
+              {[property.address, property.locality, property.city, property.state, property.pincode]
+                .filter(Boolean)
+                .join(', ')}
             </p>
           </div>
 
@@ -470,79 +673,249 @@ export default function PropertyDetailPage() {
           </div>
         </div>
 
-        {/* Gallery / Image Viewer */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 h-80 sm:h-96 rounded-2xl overflow-hidden bg-slate-100 relative group">
-            <img src={property.images[activeImageIdx]} alt={property.title} className="w-full h-full object-cover transition-all" />
-          </div>
-          <div className="grid grid-cols-2 lg:grid-cols-1 gap-4 h-80 sm:h-96">
-            {property.images.map((img: string, idx: number) => (
-              <button
-                key={idx}
-                onClick={() => setActiveImageIdx(idx)}
-                className={`h-full rounded-2xl overflow-hidden bg-slate-100 border-2 transition-all ${
-                  activeImageIdx === idx ? 'border-[#10B981] scale-[0.98]' : 'border-transparent opacity-80 hover:opacity-100'
-                }`}
-              >
-                <img src={img} alt="Gallery thumbnail" className="w-full h-full object-cover" />
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Gallery / Multi-Image Viewer & Walkthrough Videos */}
+        {(() => {
+          const safeActiveSrc =
+            failedImages[property.images[activeImageIdx]]
+              ? FALLBACK_PROPERTY_IMAGE
+              : property.images[activeImageIdx] || FALLBACK_PROPERTY_IMAGE
 
-        {/* Main Details & Sidebar */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          
-          {/* Main Info */}
-          <div className="lg:col-span-8 space-y-6">
-            
-            {/* Highlights Grid */}
-            <div className="grid grid-cols-3 gap-4 bg-white p-4 rounded-2xl border border-gray-200 text-center shadow-xs">
-              <div>
-                <span className="text-xs text-gray-400 block font-semibold uppercase">Super Area</span>
-                <span className="text-base font-extrabold text-[#0F2D4A] flex items-center justify-center gap-1 mt-1">
-                  <Maximize className="w-4 h-4 text-[#10B981]" /> {property.area_sqft} Sq.Ft
-                </span>
-              </div>
-              <div>
-                <span className="text-xs text-gray-400 block font-semibold uppercase">Bedrooms</span>
-                <span className="text-base font-extrabold text-[#0F2D4A] flex items-center justify-center gap-1 mt-1">
-                  <Bed className="w-4 h-4 text-[#10B981]" /> {property.bedrooms || '-'} BHK
-                </span>
-              </div>
-              <div>
-                <span className="text-xs text-gray-400 block font-semibold uppercase">Bathrooms</span>
-                <span className="text-base font-extrabold text-[#0F2D4A] flex items-center justify-center gap-1 mt-1">
-                  <Bath className="w-4 h-4 text-[#10B981]" /> {property.bathrooms || '-'} Baths
-                </span>
-              </div>
-            </div>
+          const highlights: Array<{ label: string; value: string }> = []
+          if (property.area_sqft && property.area_sqft > 0) {
+            highlights.push({ label: 'Super Area', value: `${property.area_sqft.toLocaleString('en-IN')} Sq.Ft` })
+          }
+          if (property.carpet_area && property.carpet_area > 0) {
+            highlights.push({ label: 'Carpet Area', value: `${property.carpet_area.toLocaleString('en-IN')} Sq.Ft` })
+          }
+          if (property.bedrooms && property.bedrooms > 0) {
+            highlights.push({ label: 'Bedrooms', value: `${property.bedrooms} BHK` })
+          }
+          if (property.bathrooms && property.bathrooms > 0) {
+            highlights.push({ label: 'Bathrooms', value: `${property.bathrooms} Bath${property.bathrooms > 1 ? 's' : ''}` })
+          }
+          if (property.balconies && property.balconies > 0) {
+            highlights.push({ label: 'Balconies', value: String(property.balconies) })
+          }
+          if (property.furnishing) {
+            highlights.push({ label: 'Furnishing', value: property.furnishing.replace(/-/g, ' ') })
+          }
+          if (property.floor_number != null) {
+            highlights.push({
+              label: 'Floor',
+              value: property.total_floors
+                ? `${property.floor_number} of ${property.total_floors}`
+                : `Floor ${property.floor_number}`,
+            })
+          }
+          if (property.parking) {
+            highlights.push({ label: 'Parking', value: property.parking })
+          }
+          if (property.building_age) {
+            highlights.push({ label: 'Property Age', value: property.building_age })
+          }
 
-            {/* Description */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Property Overview & Details</CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs sm:text-sm text-gray-600 leading-relaxed space-y-3">
-                <p>{property.description}</p>
-              </CardContent>
-            </Card>
-
-            {/* Amenities */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Amenities & Facilities</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                  {property.amenities.map((item: string, idx: number) => (
-                    <div key={idx} className="flex items-center gap-2 bg-gray-50 p-2.5 rounded-lg text-gray-700 font-medium">
-                      <CheckCircle2 className="w-4 h-4 text-[#10B981]" /> {item}
-                    </div>
-                  ))}
+          return (
+            <>
+              <div className="space-y-3">
+                <div className="h-80 sm:h-[440px] rounded-2xl overflow-hidden bg-slate-100 relative group border border-gray-200">
+                  <Image
+                    src={safeActiveSrc}
+                    alt={property.title}
+                    fill
+                    priority
+                    sizes="(max-width: 1024px) 100vw, 1200px"
+                    unoptimized={!canOptimizeImage(safeActiveSrc)}
+                    onError={() => {
+                      const orig = property.images[activeImageIdx]
+                      if (orig) setFailedImages((prev) => ({ ...prev, [orig]: true }))
+                    }}
+                    className="object-cover transition-all"
+                  />
+                  {!property.hasRealPhotos && (
+                    <span className="absolute bottom-3 left-3 bg-slate-900/75 text-white text-[11px] font-semibold px-3 py-1 rounded-full">
+                      No cover photo uploaded by owner (placeholder preview)
+                    </span>
+                  )}
+                  {property.images.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Previous photo"
+                        onClick={() =>
+                          setActiveImageIdx((prev) => (prev - 1 + property.images.length) % property.images.length)
+                        }
+                        className="absolute left-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/85 hover:bg-white text-[#0F2D4A] shadow-md cursor-pointer"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next photo"
+                        onClick={() => setActiveImageIdx((prev) => (prev + 1) % property.images.length)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/85 hover:bg-white text-[#0F2D4A] shadow-md cursor-pointer"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                      <span className="absolute bottom-3 right-3 bg-slate-900/75 text-white text-xs font-bold px-3 py-1 rounded-full">
+                        {activeImageIdx + 1} / {property.images.length}
+                      </span>
+                    </>
+                  )}
                 </div>
-              </CardContent>
-            </Card>
+
+                {property.images.length > 1 && (
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                    {property.images.map((img: string, idx: number) => {
+                      const thumbSrc = failedImages[img] ? FALLBACK_PROPERTY_IMAGE : img
+                      return (
+                        <button
+                          key={`${img}-${idx}`}
+                          type="button"
+                          onClick={() => setActiveImageIdx(idx)}
+                          className={`relative aspect-video rounded-xl overflow-hidden bg-slate-100 border-2 transition-all cursor-pointer ${
+                            activeImageIdx === idx
+                              ? 'border-[#10B981] ring-2 ring-[#10B981]/30'
+                              : 'border-transparent opacity-80 hover:opacity-100'
+                          }`}
+                        >
+                          <Image
+                            src={thumbSrc}
+                            alt={`${property.title} photo ${idx + 1}`}
+                            fill
+                            loading="lazy"
+                            sizes="(max-width: 640px) 33vw, 180px"
+                            unoptimized={!canOptimizeImage(thumbSrc)}
+                            onError={() => setFailedImages((prev) => ({ ...prev, [img]: true }))}
+                            className="object-cover"
+                          />
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Walkthrough Videos Section (shown only when owner uploaded videos) */}
+              {property.videos.length > 0 && (
+                <Card className="border-gray-200 shadow-xs">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base text-[#0F2D4A] flex items-center gap-2">
+                      <Video className="w-5 h-5 text-[#10B981]" /> Walkthrough Videos ({property.videos.length})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {property.videos.map((vidUrl, idx) =>
+                        failedVideos[vidUrl] ? (
+                          <div
+                            key={`vid-err-${idx}`}
+                            className="p-6 rounded-2xl bg-slate-50 border border-gray-200 text-xs text-gray-500 text-center"
+                          >
+                            Walkthrough video #{idx + 1} is currently unavailable.
+                          </div>
+                        ) : (
+                          <div key={`vid-${idx}`} className="rounded-2xl overflow-hidden bg-slate-900 border border-gray-200">
+                            <video
+                              src={vidUrl}
+                              controls
+                              preload="metadata"
+                              onError={() => setFailedVideos((prev) => ({ ...prev, [vidUrl]: true }))}
+                              className="w-full max-h-72 object-contain bg-black"
+                            />
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Main Details & Sidebar */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                {/* Main Info */}
+                <div className="lg:col-span-8 space-y-6">
+                  {/* Highlights Grid (strictly only owner-provided specs) */}
+                  {highlights.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-white p-4 rounded-2xl border border-gray-200 text-center shadow-xs">
+                      {highlights.map((h) => (
+                        <div key={h.label} className="p-1">
+                          <span className="text-[11px] text-gray-400 block font-semibold uppercase">{h.label}</span>
+                          <span className="text-sm sm:text-base font-extrabold text-[#0F2D4A] capitalize mt-0.5 block">
+                            {h.value}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Description & Owner-Supplied Terms */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Property Overview &amp; Details</CardTitle>
+                    </CardHeader>
+                    <CardContent className="text-xs sm:text-sm text-gray-600 leading-relaxed space-y-4">
+                      <p className="whitespace-pre-line">{property.description}</p>
+                      {(property.security_deposit ||
+                        property.monthly_maintenance ||
+                        property.lease_duration ||
+                        property.landmark ||
+                        property.is_negotiable) && (
+                        <div className="pt-3 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                          {property.security_deposit && (
+                            <div className="bg-slate-50 p-2.5 rounded-lg">
+                              <span className="text-gray-400 font-semibold block">Security Deposit</span>
+                              <span className="font-bold text-[#0F2D4A]">
+                                ₹ {property.security_deposit.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                          )}
+                          {property.monthly_maintenance && (
+                            <div className="bg-slate-50 p-2.5 rounded-lg">
+                              <span className="text-gray-400 font-semibold block">Monthly Maintenance</span>
+                              <span className="font-bold text-[#0F2D4A]">
+                                ₹ {property.monthly_maintenance.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                          )}
+                          {property.lease_duration && (
+                            <div className="bg-slate-50 p-2.5 rounded-lg">
+                              <span className="text-gray-400 font-semibold block">Lease Tenure</span>
+                              <span className="font-bold text-[#0F2D4A]">{property.lease_duration}</span>
+                            </div>
+                          )}
+                          {property.landmark && (
+                            <div className="bg-slate-50 p-2.5 rounded-lg">
+                              <span className="text-gray-400 font-semibold block">Landmark</span>
+                              <span className="font-bold text-[#0F2D4A]">{property.landmark}</span>
+                            </div>
+                          )}
+                          {property.is_negotiable && (
+                            <div className="bg-emerald-50 p-2.5 rounded-lg text-emerald-800 font-bold">
+                              Price is open to negotiation
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  {/* Amenities (rendered ONLY when owner selected amenities) */}
+                  {property.amenities.length > 0 && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Amenities &amp; Facilities</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                          {property.amenities.map((item: string, idx: number) => (
+                            <div key={idx} className="flex items-center gap-2 bg-gray-50 p-2.5 rounded-lg text-gray-700 font-medium">
+                              <CheckCircle2 className="w-4 h-4 text-[#10B981]" /> {item}
+                            </div>
+                          ))}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
 
             {/* PROPERTY INTEREST & OFFER TRANSPARENCY CARD */}
             <Card className="border-gray-200 shadow-xs overflow-hidden">
@@ -666,7 +1039,7 @@ export default function PropertyDetailPage() {
                 <Info className="w-4 h-4 text-[#10B981]" /> Listing Information Notice:
               </div>
               <p>
-                Property information is submitted directly by the owner. PropNexa provides algorithmic matching scores and does not guarantee ownership, document authenticity, or legal validity. Buyers and tenants should conduct due diligence.
+                Property information is submitted directly by the owner. PropNexa provides algorithmic matching scores and does not guarantee ownership, document authenticity, or legal validity. Customers and buyers should conduct independent due diligence.
               </p>
             </div>
 
@@ -684,10 +1057,17 @@ export default function PropertyDetailPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-4 text-xs">
-                  <Link href="/owner" className="block">
-                    <Button variant="primary" size="lg" className="w-full font-bold">
-                      Open Owner Dashboard
-                    </Button>
+                  <Link
+                    href={`/owner/create-listing?edit=${property.id}`}
+                    className={buttonVariants({ variant: 'secondary', size: 'lg', className: 'w-full font-bold gap-1.5' })}
+                  >
+                    <Edit3 className="w-4 h-4" /> Edit This Listing
+                  </Link>
+                  <Link
+                    href="/owner?tab=listings"
+                    className={buttonVariants({ variant: 'outline', size: 'lg', className: 'w-full font-bold' })}
+                  >
+                    Open Owner Dashboard
                   </Link>
                 </CardContent>
               </Card>
@@ -754,6 +1134,9 @@ export default function PropertyDetailPage() {
           </div>
 
         </div>
+            </>
+          )
+        })()}
 
         {/* Similar Properties Recommendation Rail */}
         {similarProps.length > 0 && (
@@ -773,13 +1156,17 @@ export default function PropertyDetailPage() {
               {similarProps.map((sim: any) => (
                 <Card key={sim.id} className="overflow-hidden hover:shadow-md transition-all flex flex-col justify-between">
                   <div className="h-40 bg-slate-100 relative">
-                    <img
+                    <Image
                       src={sim.image_url || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=600&q=80'}
                       alt={sim.title}
-                      className="w-full h-full object-cover"
+                      fill
+                      loading="lazy"
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                      unoptimized={!canOptimizeImage(sim.image_url || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=600&q=80')}
+                      className="object-cover"
                     />
                     <div className="absolute top-2 right-2 bg-[#0F2D4A]/90 text-[#10B981] font-black text-[11px] px-2 py-0.5 rounded-full shadow-sm">
-                      {Math.round(sim.similarity_score * 100)}% Match
+                      {Math.round(sim.similarityScore ?? (sim.similarity_score ? sim.similarity_score * 100 : 0))}% Match
                     </div>
                   </div>
                   <CardContent className="p-4 space-y-2 flex-1 flex flex-col justify-between">
@@ -789,7 +1176,12 @@ export default function PropertyDetailPage() {
                       </Badge>
                       <h3 className="font-bold text-[#0F2D4A] text-sm line-clamp-1">{sim.title}</h3>
                       <div className="text-xs text-gray-500">
-                        {sim.bedrooms ? `${sim.bedrooms} BHK • ` : ''}{sim.area_sqft} Sq.Ft
+                        {[
+                          sim.bedrooms && sim.bedrooms > 0 ? `${sim.bedrooms} BHK` : null,
+                          sim.area_sqft && sim.area_sqft > 0 ? `${sim.area_sqft} Sq.Ft` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' • ') || sim.city}
                       </div>
                     </div>
 
@@ -797,10 +1189,11 @@ export default function PropertyDetailPage() {
                       <span className="font-extrabold text-[#0F2D4A] text-sm">
                         ₹{Number(sim.price).toLocaleString('en-IN')}
                       </span>
-                      <Link href={`/property/${sim.id}`}>
-                        <Button variant="outline" size="sm" className="font-bold text-xs py-1 px-2.5">
-                          View
-                        </Button>
+                      <Link
+                        href={`/property/${sim.id}`}
+                        className={buttonVariants({ variant: 'outline', size: 'sm', className: 'font-bold text-xs py-1 px-2.5' })}
+                      >
+                        View
                       </Link>
                     </div>
                   </CardContent>
@@ -840,12 +1233,53 @@ export default function PropertyDetailPage() {
                     </p>
                   </div>
 
+                  {availableSlots.length > 0 && (
+                    <div className="space-y-1.5">
+                      <span className="font-semibold block text-[#0F2D4A]">
+                        Owner-Published Available Slots (click to pre-fill):
+                      </span>
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                        {availableSlots.map((slot) => {
+                          const start = new Date(slot.start_time)
+                          const end = new Date(slot.end_time)
+                          const pad = (n: number) => String(n).padStart(2, '0')
+                          const dStr = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`
+                          const sStr = `${pad(start.getHours())}:${pad(start.getMinutes())}`
+                          const eStr = `${pad(end.getHours())}:${pad(end.getMinutes())}`
+                          const active = selectedSlotId === slot.id
+                          return (
+                            <button
+                              key={slot.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedSlotId(slot.id)
+                                setVisitDate(dStr)
+                                setVisitStartTime(sStr)
+                                setVisitEndTime(eStr)
+                              }}
+                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                                active
+                                  ? 'bg-[#10B981] text-white border-[#10B981]'
+                                  : 'bg-slate-50 text-gray-700 border-gray-200 hover:bg-emerald-50'
+                              }`}
+                            >
+                              {start.toLocaleDateString()} {sStr}–{eStr}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     <label className="font-semibold block mb-1">Visit Date</label>
                     <input
                       type="date"
                       value={visitDate}
-                      onChange={(e) => setVisitDate(e.target.value)}
+                      onChange={(e) => {
+                        setSelectedSlotId(null)
+                        setVisitDate(e.target.value)
+                      }}
                       min={new Date().toISOString().split('T')[0]}
                       className="w-full p-2 border rounded-lg"
                       required
@@ -1053,6 +1487,12 @@ export default function PropertyDetailPage() {
                     />
                   </div>
 
+                  {reportError && (
+                    <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 font-semibold">
+                      {reportError}
+                    </div>
+                  )}
+
                   <div className="flex justify-end gap-2 pt-2">
                     <Button variant="outline" type="button" onClick={() => setIsReportModalOpen(false)}>
                       Cancel
@@ -1073,19 +1513,21 @@ export default function PropertyDetailPage() {
         )}
 
         {/* PROPERTY-SPECIFIC PRIVATE CHAT MODAL */}
-        <PropertyChatModal
-          isOpen={isInquiryOpen}
-          onClose={() => setIsInquiryOpen(false)}
-          propertyId={property.id}
-          propertyTitle={property.title}
-          propertyPrice={property.price}
-          propertyLocation={`${property.locality ? property.locality + ', ' : ''}${property.city}`}
-          propertyImage={property.images[0]}
-          propertyListingType={property.listing_type}
-          ownerId={property.owner_id || ''}
-          ownerName={property.owner_name}
-          currentUserId={currentUser?.id}
-        />
+        {isInquiryOpen && (
+          <PropertyChatModal
+            isOpen={isInquiryOpen}
+            onClose={() => setIsInquiryOpen(false)}
+            propertyId={property.id}
+            propertyTitle={property.title}
+            propertyPrice={property.price}
+            propertyLocation={`${property.locality ? property.locality + ', ' : ''}${property.city}`}
+            propertyImage={property.images[0]}
+            propertyListingType={property.listing_type}
+            ownerId={property.owner_id || ''}
+            ownerName={property.owner_name}
+            currentUserId={currentUser?.id}
+          />
+        )}
 
       </main>
 

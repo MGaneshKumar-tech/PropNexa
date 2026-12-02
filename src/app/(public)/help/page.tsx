@@ -18,7 +18,7 @@ import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonVariants } from '@/components/ui/Button'
 
 export const metadata: Metadata = {
   title: 'Help & Support — PropNexa',
@@ -148,10 +148,11 @@ export default function HelpPage() {
             <h3 className="text-xl font-bold">Have a question that is not covered here?</h3>
             <p className="text-xs text-slate-300">Our customer support and property desk team is ready to assist you.</p>
           </div>
-          <Link href="/contact" className="shrink-0">
-            <Button variant="secondary" className="font-bold gap-2">
-              <MessageSquare className="w-4 h-4" /> Contact Us <ArrowRight className="w-4 h-4" />
-            </Button>
+          <Link
+            href="/contact"
+            className={buttonVariants({ variant: 'secondary', className: 'shrink-0 font-bold gap-2' })}
+          >
+            <MessageSquare className="w-4 h-4" /> Contact Us <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       </main>

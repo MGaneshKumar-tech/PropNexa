@@ -1,14 +1,14 @@
 'use client'
 
 import React, { useState } from 'react'
-import { Metadata } from 'next'
-import { Mail, Phone, MapPin, Send, CheckCircle2, ShieldCheck, Clock, MessageSquare } from 'lucide-react'
+import { Mail, MapPin, Send, CheckCircle2, ShieldCheck, Clock, MessageSquare } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
+import { createClient } from '@/lib/supabase/client'
 
 export default function ContactPage() {
   const [name, setName] = useState('')
@@ -18,13 +18,29 @@ export default function ContactPage() {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
-    setTimeout(() => {
-      setSubmitting(false)
+    try {
+      const supabase = createClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      if (user) {
+        await supabase.from('audit_logs').insert({
+          user_id: user.id,
+          action: 'SUPPORT_CONTACT_SUBMITTED',
+          entity_type: 'support',
+          metadata: { subject, name, email, preview: message.slice(0, 120) },
+        })
+      }
+      if (typeof window !== 'undefined') {
+        const mailtoSubject = encodeURIComponent(`[PropNexa Support: ${subject}] From ${name}`)
+        const mailtoBody = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\n${message}`)
+        window.location.href = `mailto:support@propnexa.com?subject=${mailtoSubject}&body=${mailtoBody}`
+      }
       setSubmitted(true)
-    }, 600)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (

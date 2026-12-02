@@ -1,41 +1,64 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse, type NextRequest } from 'next/server'
+import { fetchOwnProfile, PropNexaRole } from '@/lib/security/profileAccess.ts'
+import type { EmailOtpType } from '@supabase/supabase-js'
+
+function isSafeRedirectForRole(nextPath: string | null, role: PropNexaRole): string | null {
+  if (!nextPath || !nextPath.startsWith('/') || nextPath.startsWith('//')) return null
+  if (role === 'admin') return nextPath
+  if (nextPath.startsWith('/admin')) return null
+  if (role === 'customer' && nextPath.startsWith('/owner')) return null
+  if (role === 'owner' && nextPath.startsWith('/customer')) return null
+  return nextPath
+}
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url)
   const code = requestUrl.searchParams.get('code')
+  const tokenHash = requestUrl.searchParams.get('token_hash')
+  const otpType = requestUrl.searchParams.get('type') as EmailOtpType | null
   const next = requestUrl.searchParams.get('next')
 
+  const supabase = await createClient()
+  let sessionReady = false
+
   if (code) {
-    const supabase = await createClient()
     const { error } = await supabase.auth.exchangeCodeForSession(code)
+    if (!error) sessionReady = true
+  } else if (tokenHash && otpType) {
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: otpType,
+    })
+    if (!error) sessionReady = true
+  }
 
-    if (!error) {
-      // Determine user role to route to appropriate dashboard if next is not specified
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) {
-        if (next && next.startsWith('/')) {
-          return NextResponse.redirect(new URL(next, requestUrl.origin))
-        }
+  if (sessionReady) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
 
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .single()
-
-        const role = profile?.role || user.user_metadata?.role || 'customer'
-        if (role === 'owner') {
-          return NextResponse.redirect(new URL('/owner', requestUrl.origin))
-        } else if (role === 'admin') {
-          return NextResponse.redirect(new URL('/admin', requestUrl.origin))
-        } else {
-          return NextResponse.redirect(new URL('/customer', requestUrl.origin))
-        }
+    if (user) {
+      const profile = await fetchOwnProfile(supabase, user.id)
+      if (!profile) {
+        return NextResponse.redirect(new URL('/login?error=missing_profile', requestUrl.origin))
       }
+
+      const safeNext = isSafeRedirectForRole(next, profile.role)
+      if (safeNext) {
+        return NextResponse.redirect(new URL(safeNext, requestUrl.origin))
+      }
+
+      if (profile.role === 'owner') {
+        return NextResponse.redirect(new URL('/owner', requestUrl.origin))
+      }
+      if (profile.role === 'admin') {
+        return NextResponse.redirect(new URL('/admin', requestUrl.origin))
+      }
+      return NextResponse.redirect(new URL('/customer', requestUrl.origin))
     }
   }
 
-  // If code exchange failed or no code provided, redirect to login with notification
-  return NextResponse.redirect(new URL('/login?verified=true', requestUrl.origin))
+  // If code/token exchange failed or no valid parameters were provided
+  return NextResponse.redirect(new URL('/login?error=auth_callback_failed', requestUrl.origin))
 }

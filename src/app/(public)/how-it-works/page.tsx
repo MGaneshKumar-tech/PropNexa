@@ -23,7 +23,7 @@ import {
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonVariants } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import {
   evaluatePropertyMatch,
@@ -562,15 +562,21 @@ export default function HowItWorksPage() {
             Test these algorithms live on actual properties or submit your requirement to receive verified match scores.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
-            <Link href="/explore">
-              <Button variant="primary" size="lg" className="font-bold gap-2">
-                Explore Properties <ArrowRight className="w-4 h-4" />
-              </Button>
+            <Link
+              href="/explore"
+              className={buttonVariants({ variant: 'primary', size: 'lg', className: 'font-bold gap-2' })}
+            >
+              Explore Properties <ArrowRight className="w-4 h-4" />
             </Link>
-            <Link href="/register">
-              <Button variant="outline" size="lg" className="font-bold bg-white/10 text-white border-white/20 hover:bg-white/20">
-                Create Free Account
-              </Button>
+            <Link
+              href="/register"
+              className={buttonVariants({
+                variant: 'outline',
+                size: 'lg',
+                className: 'font-bold bg-white/10 text-white border-white/20 hover:bg-white/20',
+              })}
+            >
+              Create Free Account
             </Link>
           </div>
         </div>

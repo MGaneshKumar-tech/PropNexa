@@ -21,8 +21,8 @@ export async function GET(request: NextRequest) {
       .select(`
         *,
         properties (title, price, listing_type, city),
-        customer:customer_id (full_name, email, phone),
-        owner:owner_id (full_name, email, phone)
+        customer:customer_id (full_name),
+        owner:owner_id (full_name)
       `)
       .order('created_at', { ascending: false })
 
@@ -64,15 +64,10 @@ export async function POST(request: NextRequest) {
     const offerData = validation.data
     const customerId = authResult.context.user.id
 
-    // Check that customer is not offering on their own property
-    if (offerData.owner_id === customerId) {
-      return NextResponse.json({ error: 'Owners cannot submit offers to their own properties' }, { status: 400 })
-    }
-
-    // Verify property is published
+    // Verify property is published and resolve trusted owner_id from DB
     const { data: prop, error: propErr } = await supabase
       .from('properties')
-      .select('status, title')
+      .select('owner_id, status, title')
       .eq('id', offerData.property_id)
       .single()
 
@@ -80,12 +75,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Offers can only be submitted to published properties' }, { status: 400 })
     }
 
+    if (prop.owner_id === customerId) {
+      return NextResponse.json({ error: 'Owners cannot submit offers to their own properties' }, { status: 400 })
+    }
+
+    if (offerData.owner_id && offerData.owner_id !== prop.owner_id) {
+      return NextResponse.json({ error: 'Property owner mismatch for offer submission' }, { status: 400 })
+    }
+
     const { data: newOffer, error: insertErr } = await supabase
       .from('offers')
       .insert({
         property_id: offerData.property_id,
         customer_id: customerId,
-        owner_id: offerData.owner_id,
+        owner_id: prop.owner_id,
         offer_amount: offerData.offer_amount,
         notes: offerData.notes || '',
         status: 'pending',
@@ -100,7 +103,7 @@ export async function POST(request: NextRequest) {
 
     // Create notification for owner
     await supabase.from('notifications').insert({
-      user_id: offerData.owner_id,
+      user_id: prop.owner_id,
       title: 'New Offer Received',
       message: `You received an offer of ₹${offerData.offer_amount.toLocaleString()} for ${prop.title}.`,
       link: '/owner?tab=offers',
@@ -153,20 +156,38 @@ export async function PATCH(request: NextRequest) {
     const updates: any = { updated_at: new Date().toISOString() }
 
     if (action === 'accept') {
-      if (!isOwner && !isCustomer && !isAdmin) {
-        return NextResponse.json({ error: 'Unauthorized to accept offer' }, { status: 403 })
+      if (existingOffer.status === 'countered' && !isCustomer && !isAdmin) {
+        return NextResponse.json({ error: 'Only the customer can accept a counteroffer' }, { status: 403 })
+      }
+      if (existingOffer.status === 'pending' && !isOwner && !isAdmin) {
+        return NextResponse.json({ error: 'Only the property owner can accept a pending offer' }, { status: 403 })
+      }
+      if (!['pending', 'countered'].includes(existingOffer.status)) {
+        return NextResponse.json({ error: `Cannot accept an offer with status '${existingOffer.status}'` }, { status: 400 })
       }
       nextStatus = 'accepted'
     } else if (action === 'reject') {
+      if (isCustomer && !isOwner && !isAdmin && existingOffer.status !== 'countered') {
+        return NextResponse.json({ error: 'Customers can only decline countered offers; use withdraw for pending offers' }, { status: 403 })
+      }
+      if (!['pending', 'countered'].includes(existingOffer.status)) {
+        return NextResponse.json({ error: `Cannot reject an offer with status '${existingOffer.status}'` }, { status: 400 })
+      }
       nextStatus = 'rejected'
     } else if (action === 'withdraw') {
       if (!isCustomer && !isAdmin) {
         return NextResponse.json({ error: 'Only the customer can withdraw an offer' }, { status: 403 })
       }
+      if (!['pending', 'countered'].includes(existingOffer.status)) {
+        return NextResponse.json({ error: `Cannot withdraw an offer with status '${existingOffer.status}'` }, { status: 400 })
+      }
       nextStatus = 'withdrawn'
     } else if (action === 'counter') {
       if (!isOwner && !isAdmin) {
         return NextResponse.json({ error: 'Only the owner can submit a counteroffer' }, { status: 403 })
+      }
+      if (!['pending', 'countered'].includes(existingOffer.status)) {
+        return NextResponse.json({ error: `Cannot counter an offer with status '${existingOffer.status}'` }, { status: 400 })
       }
       if (!counter_amount || counter_amount <= 0) {
         return NextResponse.json({ error: 'Valid counter amount is required' }, { status: 400 })

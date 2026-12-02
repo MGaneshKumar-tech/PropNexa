@@ -43,59 +43,56 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    // 2. Aggregate Views from property_views
-    const { data: viewsData } = await supabase
-      .from('property_views')
-      .select('property_id, viewer_id, ip_hash')
-      .in('property_id', propIds)
+    // Fetch all property metrics concurrently to cut multi-round-trip latency
+    const [
+      { data: viewsData },
+      { data: inquiriesData },
+      { data: convData },
+      { data: favData },
+      { data: visitsData },
+      { data: priceHistoryData },
+    ] = await Promise.all([
+      supabase
+        .from('property_views')
+        .select('property_id, viewer_id, ip_hash')
+        .in('property_id', propIds),
+      supabase
+        .from('inquiries')
+        .select('id, property_id')
+        .in('property_id', propIds),
+      supabase
+        .from('conversations')
+        .select('id, property_id')
+        .in('property_id', propIds),
+      supabase
+        .from('saved_properties')
+        .select('id, property_id')
+        .in('property_id', propIds),
+      supabase
+        .from('visit_bookings')
+        .select('id, property_id, status')
+        .in('property_id', propIds),
+      supabase
+        .from('price_history')
+        .select('id, property_id, old_price, new_price, created_at, properties(title)')
+        .in('property_id', propIds)
+        .order('created_at', { ascending: false })
+        .limit(20),
+    ])
 
     const totalViews = viewsData?.length || 0
     const uniqueViewers = new Set(
       (viewsData || []).map((v) => v.viewer_id || v.ip_hash).filter(Boolean)
     ).size
-
-    // 3. Aggregate Inquiries & Conversations
-    const { data: inquiriesData } = await supabase
-      .from('inquiries')
-      .select('id, property_id')
-      .in('property_id', propIds)
-
-    const { data: convData } = await supabase
-      .from('conversations')
-      .select('id, property_id')
-      .in('property_id', propIds)
-
     const totalInquiries = (inquiriesData?.length || 0) + (convData?.length || 0)
-
-    // 4. Aggregate Favorites
-    const { data: favData } = await supabase
-      .from('saved_properties')
-      .select('id, property_id')
-      .in('property_id', propIds)
-
     const favoriteCount = favData?.length || 0
-
-    // 5. Aggregate Visits
-    const { data: visitsData } = await supabase
-      .from('visit_bookings')
-      .select('id, property_id, status')
-      .in('property_id', propIds)
-
     const totalVisits = visitsData?.length || 0
     const completedVisits = (visitsData || []).filter((v) => v.status === 'completed').length
 
-    // 6. Conversion Rate (Visits / Inquiries)
+    // Conversion Rate (Visits / Inquiries)
     const conversionRate = totalInquiries > 0
       ? `${((totalVisits / totalInquiries) * 100).toFixed(1)}%`
       : '0.0%'
-
-    // 7. Price Change History
-    const { data: priceHistoryData } = await supabase
-      .from('price_history')
-      .select('id, property_id, old_price, new_price, created_at, properties(title)')
-      .in('property_id', propIds)
-      .order('created_at', { ascending: false })
-      .limit(20)
 
     // 8. Property-by-Property Performance Matrix
     const propertiesBreakdown = (properties || []).map((p) => {

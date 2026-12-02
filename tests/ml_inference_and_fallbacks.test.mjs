@@ -18,33 +18,8 @@ function simulateRentFallback(areaSqft, bedrooms, city) {
   }
 }
 
-// Financial affordability model test
-function evaluateTenantAffordability(income, rent) {
-  if (income <= 0) throw new Error('Income must be positive')
-  const ratio = (rent / income) * 100.0
-  let risk = 'low'
-  let reviewRequired = false
-
-  if (ratio <= 30.0) {
-    risk = 'low'
-  } else if (ratio <= 40.0) {
-    risk = 'moderate'
-  } else if (ratio <= 50.0) {
-    risk = 'medium_high'
-    reviewRequired = true
-  } else {
-    risk = 'high'
-    reviewRequired = true
-  }
-
-  return {
-    ratio: Math.round(ratio * 10) / 10,
-    risk,
-    reviewRequired,
-    disposableIncome: income - rent
-  }
-}
-
+// Financial affordability helper check removed with obsolete tenant application workflow.
+// Keep deterministic fallback rent estimation verification below.
 test('ML Fallback Resilience: Generates bounded intervals when service offline', () => {
   const result = simulateRentFallback(1200, 2, 'Chennai')
   assert.equal(result.status, 'fallback')
@@ -52,26 +27,4 @@ test('ML Fallback Resilience: Generates bounded intervals when service offline',
   assert.ok(result.estimated_rent_min > 0)
   assert.ok(result.estimated_rent_max >= result.estimated_rent_min)
   assert.equal(result.explanatory_factors.length, 2)
-})
-
-test('Applicant Suitability: Low rent burden (<= 30%) qualifies as low risk with no manual review', () => {
-  const result = evaluateTenantAffordability(100000, 25000)
-  assert.equal(result.ratio, 25.0)
-  assert.equal(result.risk, 'low')
-  assert.equal(result.reviewRequired, false)
-  assert.equal(result.disposableIncome, 75000)
-})
-
-test('Applicant Suitability: High rent burden (> 40%) triggers mandatory human review flag', () => {
-  const result = evaluateTenantAffordability(60000, 30000) // 50%
-  assert.equal(result.ratio, 50.0)
-  assert.equal(result.risk, 'medium_high')
-  assert.equal(result.reviewRequired, true)
-})
-
-test('Applicant Suitability: Extreme rent burden (> 50%) is flagged as high risk', () => {
-  const result = evaluateTenantAffordability(40000, 26000) // 65%
-  assert.equal(result.ratio, 65.0)
-  assert.equal(result.risk, 'high')
-  assert.equal(result.reviewRequired, true)
 })

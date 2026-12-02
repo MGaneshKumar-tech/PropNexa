@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireAuth } from '@/lib/security/authGuard.ts'
+import { fetchAdminProfilesList } from '@/lib/security/profileAccess.ts'
 import { propertyReportSchema } from '@/lib/validation/schemas.ts'
 
 export async function GET(request: NextRequest) {
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
       .select(`
         *,
         properties (id, title, city, status, owner_id),
-        reporter:reporter_id (full_name, email)
+        reporter:reporter_id (full_name)
       `)
       .order('created_at', { ascending: false })
 
@@ -31,7 +32,23 @@ export async function GET(request: NextRequest) {
     const { data: reports, error } = await query
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-    return NextResponse.json({ success: true, reports })
+    let enrichedReports = reports || []
+    if (userRole === 'admin' && enrichedReports.length > 0) {
+      const { profiles } = await fetchAdminProfilesList(supabase)
+      const profMap = new Map(profiles.map((p) => [p.id, p]))
+      enrichedReports = enrichedReports.map((r: any) => {
+        const rep = profMap.get(r.reporter_id)
+        return {
+          ...r,
+          reporter: {
+            full_name: rep?.full_name || r.reporter?.full_name || 'User',
+            email: rep?.email || '',
+          },
+        }
+      })
+    }
+
+    return NextResponse.json({ success: true, reports: enrichedReports })
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to retrieve reports'
     return NextResponse.json({ error: msg }, { status: 500 })

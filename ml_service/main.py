@@ -11,7 +11,7 @@ FastAPI inference service for:
 import os
 import sys
 import json
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
@@ -24,6 +24,7 @@ from modules.rent_model import PropertyValueRegressor
 from modules.nlp_maintenance import MaintenanceRoutingPipeline
 from modules.duplicate_detector import DuplicateListingDetector
 from modules.document_consistency import DocumentConsistencyValidator
+from modules.document_extractor import DocumentInformationExtractor
 from modules.tenant_suitability import ApplicantSuitabilityEvaluator
 
 app = FastAPI(
@@ -200,6 +201,14 @@ def check_duplicates(req: DuplicateCheckRequest):
         "status": "success",
         **result
     }
+
+@app.post("/extract-document")
+async def extract_document_text(file: UploadFile = File(...)):
+    """
+    Extracts digital text and deed fields from uploaded PDF or image files.
+    """
+    file_bytes = await file.read()
+    return DocumentInformationExtractor.extract_from_bytes(file_bytes, file.filename or "document.pdf")
 
 @app.post("/verify-document-consistency")
 def verify_document_consistency(req: DocumentValidationRequest):

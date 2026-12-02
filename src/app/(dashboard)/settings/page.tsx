@@ -19,22 +19,25 @@ import {
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonVariants } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { FileUpload } from '@/components/ui/FileUpload'
 import { createClient } from '@/lib/supabase/client'
 import { uploadOwnershipDocument } from '@/lib/supabase/storage'
+import { fetchOwnProfile, updateOwnProfile } from '@/lib/security/profileAccess.ts'
+import { usePortalSession } from '@/components/providers/PortalSessionProvider'
 
 export default function SettingsPage() {
   const router = useRouter()
+  const portalSession = usePortalSession()
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'preferences' | 'vault' | 'danger'>('profile')
-  const [isLoading, setIsLoading] = useState(true)
+  const [isLoading, setIsLoading] = useState(!portalSession)
   const [isSaving, setIsSaving] = useState(false)
   const [savedSuccess, setSavedSuccess] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [userId, setUserId] = useState<string | null>(null)
+  const [userId, setUserId] = useState<string | null>(portalSession?.userId ?? null)
 
   const [showCurrentPassword, setShowCurrentPassword] = useState(false)
   const [showNewPassword, setShowNewPassword] = useState(false)
@@ -68,46 +71,58 @@ export default function SettingsPage() {
     async function loadUserProfile() {
       try {
         const supabase = createClient()
-        const { data: { user }, error: userError } = await supabase.auth.getUser()
+        let resolvedUserId = portalSession?.userId ?? null
 
-        if (userError || !user) {
-          router.push('/login?redirect=/settings')
-          return
-        }
-
-        setUserId(user.id)
-
-        // Query profile from database
-        const { data: prof, error: profError } = await supabase
-          .from('profiles')
-          .select('full_name, email, phone, role')
-          .eq('id', user.id)
-          .single()
-
-        if (prof) {
+        if (portalSession?.userId) {
+          setUserId(portalSession.userId)
           setProfile({
-            fullName: prof.full_name || '',
-            email: prof.email || user.email || '',
-            phone: prof.phone || '',
-            role: prof.role || 'customer',
+            fullName: portalSession.fullName || '',
+            email: portalSession.email || '',
+            phone: portalSession.phone || '',
+            role: portalSession.role || 'customer',
           })
+          setIsLoading(false)
         } else {
-          setProfile({
-            fullName: user.user_metadata?.full_name || '',
-            email: user.email || '',
-            phone: user.user_metadata?.phone || '',
-            role: user.user_metadata?.role || 'customer',
-          })
+          const { data: { user }, error: userError } = await supabase.auth.getUser()
+
+          if (userError || !user) {
+            router.push('/login?redirect=/settings')
+            return
+          }
+
+          resolvedUserId = user.id
+          setUserId(user.id)
+
+          // Query own profile via column-safe SECURITY DEFINER RPC
+          const prof = await fetchOwnProfile(supabase, user.id)
+
+          if (prof) {
+            setProfile({
+              fullName: prof.full_name || '',
+              email: prof.email || user.email || '',
+              phone: prof.phone || '',
+              role: prof.role || 'customer',
+            })
+          } else {
+            setProfile({
+              fullName: user.user_metadata?.full_name || '',
+              email: user.email || '',
+              phone: user.user_metadata?.phone || '',
+              role: user.user_metadata?.role === 'owner' ? 'owner' : 'customer',
+            })
+          }
         }
 
-        // Fetch any existing ownership documents for vault
-        const { data: docs } = await supabase
-          .from('property_documents')
-          .select('document_type, document_url')
-          .eq('owner_id', user.id)
+        if (resolvedUserId) {
+          // Fetch any existing ownership documents for vault
+          const { data: docs } = await supabase
+            .from('property_documents')
+            .select('document_type, document_url')
+            .eq('owner_id', resolvedUserId)
 
-        if (docs && docs.length > 0) {
-          setVaultFiles(docs.map((d) => `${d.document_type.toUpperCase()}: ${d.document_url.split('/').pop()}`))
+          if (docs && docs.length > 0) {
+            setVaultFiles(docs.map((d) => `${d.document_type.toUpperCase()}: ${d.document_url.split('/').pop()}`))
+          }
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : 'Failed to load profile'
@@ -118,7 +133,7 @@ export default function SettingsPage() {
     }
 
     loadUserProfile()
-  }, [router])
+  }, [portalSession, router])
 
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -130,16 +145,12 @@ export default function SettingsPage() {
       if (!userId) throw new Error('Not authenticated')
 
       const supabase = createClient()
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          full_name: profile.fullName.trim(),
-          phone: profile.phone.trim(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', userId)
+      const { error: updateError } = await updateOwnProfile(supabase, userId, {
+        full_name: profile.fullName,
+        phone: profile.phone,
+      })
 
-      if (error) throw error
+      if (updateError) throw new Error(updateError)
 
       setSavedSuccess('Profile updated successfully!')
       setTimeout(() => setSavedSuccess(null), 4000)
@@ -189,9 +200,11 @@ export default function SettingsPage() {
 
   const handleSignOut = async () => {
     const supabase = createClient()
-    await supabase.auth.signOut()
-    router.push('/login')
-    router.refresh()
+    await Promise.allSettled([
+      fetch('/api/auth/logout', { method: 'POST' }),
+      supabase.auth.signOut({ scope: 'local' }),
+    ])
+    window.location.assign('/login')
   }
 
   const handleVaultUpload = async (files: File[]) => {
@@ -222,14 +235,25 @@ export default function SettingsPage() {
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
         
         {/* Header Banner */}
-        <div className="bg-[#0F2D4A] text-white p-6 sm:p-8 rounded-3xl space-y-2">
-          <Badge variant="mint" className="bg-[#10B981]/20 text-[#10B981] border-[#10B981]/30 mb-1">
-            Account Console
-          </Badge>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Profile & Account Settings</h1>
-          <p className="text-xs sm:text-sm text-slate-300">
-            Manage your verified user profile, document vault, notification preferences, and security credentials.
-          </p>
+        <div className="bg-[#0F2D4A] text-white p-6 sm:p-8 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <Badge variant="mint" className="bg-[#10B981]/20 text-[#10B981] border-[#10B981]/30 mb-1">
+              My Profile &amp; Account Console
+            </Badge>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Profile &amp; Account Settings</h1>
+            <p className="text-xs sm:text-sm text-slate-300">
+              Manage your verified user profile, notification preferences, and security credentials.
+            </p>
+          </div>
+          <Link
+            href={profile.role === 'owner' ? '/owner' : profile.role === 'admin' ? '/admin' : '/customer'}
+            className={buttonVariants({
+              variant: 'outline',
+              className: 'shrink-0 font-bold border-slate-600 text-white bg-transparent hover:bg-slate-800',
+            })}
+          >
+            Back to {profile.role === 'owner' ? 'Owner Portal' : profile.role === 'admin' ? 'Admin Console' : 'Customer Dashboard'}
+          </Link>
         </div>
 
         {savedSuccess && (
@@ -289,6 +313,7 @@ export default function SettingsPage() {
                   <span>Notification Preferences</span>
                 </button>
 
+                {profile.role === 'owner' && (
                 <button
                   onClick={() => setActiveTab('vault')}
                   className={`w-full p-3 rounded-xl flex items-center gap-3 transition-colors text-left ${
@@ -298,8 +323,9 @@ export default function SettingsPage() {
                   }`}
                 >
                   <FileText className="w-4 h-4 text-[#10B981]" />
-                  <span>Private Document Vault</span>
+                  <span>Ownership Document Vault</span>
                 </button>
+                )}
 
                 <button
                   onClick={() => setActiveTab('danger')}
@@ -377,7 +403,7 @@ export default function SettingsPage() {
                           </label>
                           <input
                             type="text"
-                            value={profile.role === 'owner' ? 'Property Owner / Landlord' : profile.role === 'admin' ? 'System Administrator' : 'Tenant / Buyer (Customer)'}
+                            value={profile.role === 'owner' ? 'Property Owner' : profile.role === 'admin' ? 'Platform Administrator' : 'Customer'}
                             disabled
                             className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-semibold text-gray-600 cursor-not-allowed"
                           />

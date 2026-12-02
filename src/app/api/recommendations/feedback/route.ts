@@ -65,7 +65,8 @@ export async function GET(request: NextRequest) {
     if (role === 'admin') {
       const { data: allFeedback, error: fetchErr } = await supabase
         .from('recommendation_feedback')
-        .select('*')
+        .select('*, properties(title)')
+        .order('created_at', { ascending: false })
 
       if (fetchErr) {
         return NextResponse.json({ error: fetchErr.message }, { status: 500 })
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest) {
       const totalFeedback = rows.length
       const relevantCount = rows.filter((r) => r.is_relevant).length
       const notRelevantCount = totalFeedback - relevantCount
-      const relevantRatio = totalFeedback > 0 ? Math.round((relevantCount / totalFeedback) * 100) : 100
+      const relevantRatio = totalFeedback > 0 ? Math.round((relevantCount / totalFeedback) * 100) : 0
 
       const reasonsBreakdown: Record<string, number> = {
         location_unsuitable: 0,
@@ -93,6 +94,14 @@ export async function GET(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
+        analytics: {
+          totalEvaluations: totalFeedback,
+          relevantCount,
+          notRelevantCount,
+          relevanceRate: relevantRatio,
+          reasonsBreakdown,
+          recentFeedback: rows.slice(0, 50),
+        },
         summary: {
           total_feedback: totalFeedback,
           relevant_count: relevantCount,

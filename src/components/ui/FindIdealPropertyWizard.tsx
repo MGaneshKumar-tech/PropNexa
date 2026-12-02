@@ -30,7 +30,7 @@ import {
   Car,
   Sofa
 } from 'lucide-react'
-import { Button } from './Button'
+import { Button, buttonVariants } from './Button'
 import { Badge } from './Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './Card'
 import { PropertyChatModal } from './PropertyChatModal'
@@ -57,6 +57,89 @@ export function FindIdealPropertyWizard({
 
   // Active chat modal state
   const [activeChatProperty, setActiveChatProperty] = useState<any | null>(null)
+  const [nlPrompt, setNlPrompt] = useState('')
+  const [nlParsedNote, setNlParsedNote] = useState<string | null>(null)
+
+  const handleParseNaturalRequirement = (runImmediately: boolean = false) => {
+    const raw = nlPrompt.trim()
+    if (!raw) return
+
+    const lower = raw.toLowerCase()
+    const updates: Partial<typeof formData> = {}
+
+    if (/\b(buy|purchase|sale)\b/.test(lower)) updates.transaction_type = 'buy'
+    else if (/\blease\b/.test(lower)) updates.transaction_type = 'lease'
+    else if (/\brent\b/.test(lower)) updates.transaction_type = 'rent'
+
+    if (/\b(commercial|office|shop|warehouse)\b/.test(lower)) {
+      updates.category = 'commercial'
+      updates.sub_category = lower.includes('shop')
+        ? 'Shop'
+        : lower.includes('warehouse')
+        ? 'Warehouse'
+        : 'Office'
+    } else if (/\b(land|plot|acre)\b/.test(lower)) {
+      updates.category = 'land'
+      updates.sub_category = 'Residential Land'
+    } else {
+      updates.category = 'residential'
+      updates.sub_category = lower.includes('villa')
+        ? 'Villa'
+        : lower.includes('house')
+        ? 'Independent House'
+        : 'Apartment'
+    }
+
+    const bedMatch = lower.match(/(\d+)\s*(?:-\s*)?(?:bedroom|bedrooms|bhk|bed)\b/)
+    if (bedMatch?.[1]) {
+      updates.bedrooms = bedMatch[1]
+    }
+
+    // Parse budget like "within 25000", "25k", "50 lakhs", "1.2 cr"
+    const crMatch = lower.match(/(\d+(?:\.\d+)?)\s*(?:cr|crore|crores)\b/)
+    const lakhMatch = lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lacs|lakh|lakhs)\b/)
+    const kMatch = lower.match(/(\d+(?:\.\d+)?)\s*k\b/)
+    const numMatch = lower.match(/(?:under|below|within|budget|max|rs\.?|₹)\s*([0-9][0-9,]{2,})/)
+
+    if (crMatch?.[1]) {
+      updates.max_budget = String(Math.round(parseFloat(crMatch[1]) * 10000000))
+    } else if (lakhMatch?.[1]) {
+      updates.max_budget = String(Math.round(parseFloat(lakhMatch[1]) * 100000))
+    } else if (kMatch?.[1]) {
+      updates.max_budget = String(Math.round(parseFloat(kMatch[1]) * 1000))
+    } else if (numMatch?.[1]) {
+      updates.max_budget = numMatch[1].replace(/,/g, '')
+    }
+
+    // Extract city name after "in <City>"
+    const cityMatch = raw.match(/\bin\s+([A-Za-z][A-Za-z\s]{2,25}?)(?=\s+(?:within|under|below|with|near|for|budget|$)|[,.])/i)
+    if (cityMatch?.[1]) {
+      updates.city = cityMatch[1].trim()
+    }
+
+    // Extract requested amenities
+    const parsedAmenities: string[] = []
+    if (lower.includes('parking')) parsedAmenities.push('Covered Car Parking')
+    if (lower.includes('power') || lower.includes('backup')) parsedAmenities.push('Power Backup')
+    if (lower.includes('security') || lower.includes('guard')) parsedAmenities.push('Security Guard')
+    if (lower.includes('cctv')) parsedAmenities.push('CCTV Surveillance')
+    if (lower.includes('lift') || lower.includes('elevator')) parsedAmenities.push('Elevator / Lift')
+    if (lower.includes('gym')) parsedAmenities.push('Gym / Fitness Room')
+    if (lower.includes('pool')) parsedAmenities.push('Swimming Pool')
+    if (lower.includes('water')) parsedAmenities.push('24/7 Water Supply')
+    if (lower.includes('gated')) parsedAmenities.push('Gated Community')
+    if (parsedAmenities.length > 0) updates.amenities = parsedAmenities
+
+    const nextState = { ...formData, ...updates }
+    setFormData(nextState)
+    setNlParsedNote(
+      `Extracted: ${nextState.transaction_type.toUpperCase()} • ${nextState.category} • ${nextState.bedrooms} BHK • ${nextState.city} • Budget ≤ ₹${Number(nextState.max_budget).toLocaleString('en-IN')}`
+    )
+
+    if (runImmediately) {
+      handleFindProperties(undefined, false, nextState)
+    }
+  }
 
   // Feedback state per property
   const [feedbackState, setFeedbackState] = useState<{
@@ -179,34 +262,39 @@ export function FindIdealPropertyWizard({
   }
 
   // Handle Find Matching Properties Submission
-  const handleFindProperties = async (e?: React.FormEvent, overrideRelaxed: boolean = false) => {
+  const handleFindProperties = async (
+    e?: React.FormEvent,
+    overrideRelaxed: boolean = false,
+    overrideData?: typeof formData
+  ) => {
     if (e) e.preventDefault()
     setIsSearching(true)
     setSearchError(null)
+    const activeData = overrideData || formData
 
     try {
-      const normalizedTxType = formData.transaction_type === 'buy' ? 'sale' : formData.transaction_type
+      const normalizedTxType = activeData.transaction_type === 'buy' ? 'sale' : activeData.transaction_type
 
       const requestPayload = {
-        title: `Seeking ${formData.sub_category} in ${formData.locality || formData.city}`,
+        title: `Seeking ${activeData.sub_category} in ${activeData.locality || activeData.city}`,
         transaction_type: normalizedTxType,
-        category: formData.category,
-        property_type: formData.sub_category,
-        city: formData.city.trim() || 'Chennai',
-        locality: formData.locality.trim(),
-        min_budget: Number(formData.min_budget) || 0,
-        max_budget: Number(formData.max_budget) || 100000,
-        flexible_budget: overrideRelaxed ? true : !formData.mandatory_budget,
-        bedrooms: Number(formData.bedrooms) || 0,
-        bathrooms: Number(formData.bathrooms) || 0,
-        min_area_sqft: Number(formData.min_area_sqft) || 0,
-        amenities: formData.amenities,
+        category: activeData.category,
+        property_type: activeData.sub_category,
+        city: activeData.city.trim() || 'Chennai',
+        locality: activeData.locality.trim(),
+        min_budget: Number(activeData.min_budget) || 0,
+        max_budget: Number(activeData.max_budget) || 100000,
+        flexible_budget: overrideRelaxed ? true : !activeData.mandatory_budget,
+        bedrooms: Number(activeData.bedrooms) || 0,
+        bathrooms: Number(activeData.bathrooms) || 0,
+        min_area_sqft: Number(activeData.min_area_sqft) || 0,
+        amenities: activeData.amenities,
         mandatory_flags: {
-          location: overrideRelaxed ? false : formData.mandatory_location,
-          budget: overrideRelaxed ? false : formData.mandatory_budget,
-          bedrooms: overrideRelaxed ? false : formData.mandatory_bedrooms,
-          property_type: formData.mandatory_property_type,
-          amenities: formData.mandatory_amenities,
+          location: overrideRelaxed ? false : activeData.mandatory_location,
+          budget: overrideRelaxed ? false : activeData.mandatory_budget,
+          bedrooms: overrideRelaxed ? false : activeData.mandatory_bedrooms,
+          property_type: activeData.mandatory_property_type,
+          amenities: activeData.mandatory_amenities,
         },
       }
 
@@ -348,6 +436,50 @@ export function FindIdealPropertyWizard({
         {/* ==================================================== */}
         {!hasSearched ? (
           <div className="space-y-8 max-w-3xl mx-auto">
+            {/* Quick Natural-Language Requirement Parser */}
+            <div className="bg-slate-50 border border-emerald-200/80 rounded-2xl p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <span className="text-xs font-extrabold text-[#0F2D4A] flex items-center gap-1.5">
+                  <Search className="w-4 h-4 text-[#10B981]" />
+                  Describe Your Ideal Property (Quick Reverse Search)
+                </span>
+                <span className="text-[10px] font-semibold text-gray-500">
+                  Deterministic extraction — no external AI required
+                </span>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={nlPrompt}
+                  onChange={(e) => setNlPrompt(e.target.value)}
+                  placeholder='e.g. "I need a 2-bedroom residential property for rent in Sivakasi within 20000 with parking"'
+                  className="flex-1 px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleParseNaturalRequirement(false)}
+                  className="font-bold whitespace-nowrap"
+                >
+                  Auto-Fill Criteria
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => handleParseNaturalRequirement(true)}
+                  className="font-bold whitespace-nowrap"
+                >
+                  Search Now
+                </Button>
+              </div>
+              {nlParsedNote && (
+                <p className="text-[11px] font-semibold text-[#10B981] bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200">
+                  {nlParsedNote}
+                </p>
+              )}
+            </div>
             
             {/* STEP 1: Transaction Type */}
             {currentStep === 1 && (
@@ -390,7 +522,7 @@ export function FindIdealPropertyWizard({
                     </div>
                     <div>
                       <h4 className="font-extrabold text-[#0F2D4A] text-base">Rent</h4>
-                      <p className="text-xs text-gray-500 mt-0.5">Monthly rental agreements for tenants and businesses.</p>
+                      <p className="text-xs text-gray-500 mt-0.5">Monthly rental agreements for customers and businesses.</p>
                     </div>
                   </button>
 
@@ -993,11 +1125,18 @@ export function FindIdealPropertyWizard({
                       <div>
                         {/* Image & Match Score Badge */}
                         <div className="relative h-48 bg-slate-100 overflow-hidden">
-                          <img
-                            src={prop.image_url || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80'}
-                            alt={prop.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300"
-                          />
+                          {prop.image_url ? (
+                            <img
+                              src={prop.image_url}
+                              alt={prop.title}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 bg-slate-100">
+                              <Building2 className="w-10 h-10 mb-1" />
+                              <span className="text-[11px] font-semibold">No Photo Uploaded</span>
+                            </div>
+                          )}
                           <div className="absolute top-3 left-3 bg-[#0F2D4A]/90 backdrop-blur-md text-white px-3 py-1 rounded-full text-xs font-black flex items-center gap-1.5 shadow-sm">
                             <Sparkles className="w-3.5 h-3.5 text-[#10B981]" />
                             {score}% Match
@@ -1038,8 +1177,21 @@ export function FindIdealPropertyWizard({
                               <span className={criteria.budget >= 70 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
                                 Budget: {criteria.budget >= 70 ? 'Matched ✓' : 'Partial'}
                               </span>
-                              <span className={criteria.bedrooms >= 70 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
-                                Bedrooms: {criteria.bedrooms >= 70 ? 'Matched ✓' : 'Adjusted'}
+                              <span
+                                className={
+                                  prop.bedrooms == null
+                                    ? 'text-slate-500'
+                                    : criteria.bedrooms >= 70
+                                    ? 'text-emerald-700 font-bold'
+                                    : 'text-gray-500'
+                                }
+                              >
+                                Bedrooms:{' '}
+                                {prop.bedrooms == null
+                                  ? 'Not specified'
+                                  : criteria.bedrooms >= 70
+                                  ? 'Matched ✓'
+                                  : 'Adjusted'}
                               </span>
                               <span className={criteria.amenities >= 50 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
                                 Amenities: {Math.round(criteria.amenities || 0)}%
@@ -1052,10 +1204,11 @@ export function FindIdealPropertyWizard({
                       {/* Card Actions & Recommendation Feedback */}
                       <div className="p-4 pt-2 border-t border-gray-100 space-y-2.5">
                         <div className="grid grid-cols-2 gap-2">
-                          <Link href={`/property/${prop.id}`} className="w-full">
-                            <Button variant="outline" size="sm" className="w-full font-bold text-xs">
-                              View Details
-                            </Button>
+                          <Link
+                            href={`/property/${prop.id}`}
+                            className={buttonVariants({ variant: 'outline', size: 'sm', className: 'w-full font-bold text-xs' })}
+                          >
+                            View Details
                           </Link>
                           <Button
                             variant="secondary"

@@ -48,15 +48,15 @@ export default function PrivacyPolicyPage() {
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
               <Eye className="w-5 h-5 text-[#10B981]" />
-              2. Consent-Based Applicant Evaluation & Non-Discrimination
+              2. Transparent Multi-Criteria Matching & Consent-Based Offer Privacy
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-gray-600 leading-relaxed space-y-3">
             <p>
-              Machine Learning suitability scores evaluate consented, objective financial readiness factors (such as rent-to-income ratios and requested lease terms).
+              Property recommendations are computed using a deterministic Weighted Sum Model (WSM) over explicit property search criteria (location, budget, property type, bedrooms, and amenities).
             </p>
             <p>
-              PropNexa explicitly prohibits the collection, inference, or processing of protected demographic attributes (such as gender, caste, religion, or marital status) in any algorithm or applicant evaluation.
+              Offer transparency displays anonymized, ranked offer amounts only when both the property owner enables transparency and the submitting customer provides explicit consent. Customer names, emails, phone numbers, and private messages are never publicly exposed.
             </p>
           </CardContent>
         </Card>

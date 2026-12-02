@@ -84,8 +84,26 @@ body {
   background: #94a3b8;
 }
 
+/* Accessible Top-to-Bottom Scroll Reveal */
+.propnexa-reveal {
+  opacity: 0;
+  transform: translateY(-14px);
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.propnexa-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 /* Accessible animations */
 @media (prefers-reduced-motion: reduce) {
+  .propnexa-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
   *, ::before, ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -95,46 +113,17 @@ body {
 }
 
 /* ==========================================
-   Branded Intro Entry Experience & Flash Prevention
+   Branded Intro Entry Experience (Non-Blocking)
    ========================================== */
 
-/* Initial pending state: Intro visible, main app hidden */
-html.intro-pending #app-content {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-html.intro-pending #branded-intro-container {
-  display: flex !important;
-  opacity: 1;
-  visibility: visible;
-}
-
-/* Reveal transition phase: Intro fading out, main app fading in */
-html.intro-revealing #app-content {
-  opacity: 1 !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
-  transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-html.intro-revealing #branded-intro-container {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Final / Skip state: Intro hidden, main app visible */
 html.intro-skip #branded-intro-container,
 html.intro-done #branded-intro-container {
   display: none !important;
 }
 
-html.intro-skip #app-content,
-html.intro-done #app-content {
-  opacity: 1 !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
+#app-content {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 

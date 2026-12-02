@@ -1,7 +1,9 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef, Suspense } from 'react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   Heart,
   FileCheck,
@@ -20,16 +22,40 @@ import {
   CheckCircle2,
   X,
   Trash2,
-  Sparkles
+  Sparkles,
+  LogOut,
+  Loader2,
+  Search,
+  Layers,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonVariants } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
-import { FindIdealPropertyWizard } from '@/components/ui/FindIdealPropertyWizard'
-import { ConversationsInbox } from '@/components/ui/ConversationsInbox'
+import { PropertyCard } from '@/components/ui/PropertyCard'
+import type { PropertyCompareItem } from '@/components/ui/CompareModal'
 import { createClient } from '@/lib/supabase/client'
+import { isVideoUrl } from '@/lib/supabase/storage'
+import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
+import { usePortalSession } from '@/components/providers/PortalSessionProvider'
+
+const CompareModal = dynamic(
+  () => import('@/components/ui/CompareModal').then((m) => m.CompareModal),
+  { ssr: false }
+)
+
+const FindIdealPropertyWizard = dynamic(
+  () => import('@/components/ui/FindIdealPropertyWizard').then((m) => m.FindIdealPropertyWizard),
+  { ssr: false, loading: () => <div className="p-8 text-center text-sm text-gray-500">Loading matching wizard...</div> }
+)
+
+const ConversationsInbox = dynamic(
+  () => import('@/components/ui/ConversationsInbox').then((m) => m.ConversationsInbox),
+  { ssr: false, loading: () => <div className="p-8 text-center text-sm text-gray-500">Loading conversations...</div> }
+)
 
 export interface CustomerRequirementItem {
   id: string
@@ -45,10 +71,87 @@ export interface CustomerRequirementItem {
   is_active: boolean
 }
 
-export default function CustomerDashboardPage() {
-  const [activeTab, setActiveTab] = useState<'wizard' | 'recommendations' | 'requirements' | 'favorites' | 'offers' | 'visits' | 'inquiries'>('wizard')
-  const [userName, setUserName] = useState('Customer')
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+type CustomerTab = 'discover' | 'wizard' | 'recommendations' | 'requirements' | 'favorites' | 'offers' | 'visits' | 'inquiries'
+const VALID_CUSTOMER_TABS: CustomerTab[] = [
+  'discover',
+  'wizard',
+  'recommendations',
+  'requirements',
+  'favorites',
+  'offers',
+  'visits',
+  'inquiries',
+]
+
+function CustomerDashboardContent() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const tabQuery = searchParams?.get('tab') as CustomerTab | null
+  const portalSession = usePortalSession()
+  const hasServerCustomerSession = portalSession?.role === 'customer' && Boolean(portalSession.userId)
+
+  const [activeTab, setActiveTab] = useState<CustomerTab>(
+    tabQuery && VALID_CUSTOMER_TABS.includes(tabQuery) ? tabQuery : 'discover'
+  )
+  const [userName, setUserName] = useState(
+    hasServerCustomerSession && portalSession?.fullName ? portalSession.fullName : 'Customer'
+  )
+  const [currentUserId, setCurrentUserId] = useState<string | null>(
+    hasServerCustomerSession ? portalSession!.userId : null
+  )
+  const [isInitializing, setIsInitializing] = useState(!hasServerCustomerSession)
+  const [initError, setInitError] = useState<string | null>(null)
+  const loadedRecReqIdRef = useRef<string | null>(null)
+
+  // Published Properties Discovery State (consistent with /explore)
+  const [discoverListings, setDiscoverListings] = useState<PropertyCompareItem[]>([])
+  const [discoverTotalCount, setDiscoverTotalCount] = useState(0)
+  const [discoverPage, setDiscoverPage] = useState(1)
+  const [discoverTotalPages, setDiscoverTotalPages] = useState(1)
+  const [discoverLimit, setDiscoverLimit] = useState(12)
+  const [discoverSearch, setDiscoverSearch] = useState('')
+  const [discoverCategory, setDiscoverCategory] = useState('')
+  const [discoverType, setDiscoverType] = useState('')
+  const [discoverSort, setDiscoverSort] = useState('newest')
+  const [isLoadingDiscover, setIsLoadingDiscover] = useState(true)
+  const [discoverError, setDiscoverError] = useState<string | null>(null)
+  const hasLoadedDiscoverRef = useRef(false)
+  const [compareItems, setCompareItems] = useState<PropertyCompareItem[]>([])
+  const [isCompareOpen, setIsCompareOpen] = useState(false)
+
+  // Sync URL query param <-> active tab for header links and browser back/forward
+  useEffect(() => {
+    if (tabQuery && VALID_CUSTOMER_TABS.includes(tabQuery)) {
+      setActiveTab(tabQuery)
+    } else if (!tabQuery) {
+      setActiveTab('discover')
+    }
+  }, [tabQuery])
+
+  useEffect(() => {
+    try {
+      const savedCompare = localStorage.getItem('propnexa_compare_items')
+      if (savedCompare) {
+        const parsed = JSON.parse(savedCompare)
+        if (Array.isArray(parsed)) setCompareItems(parsed.slice(0, 4))
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('propnexa_compare_items', JSON.stringify(compareItems))
+    } catch {
+      // Ignore storage errors
+    }
+  }, [compareItems])
+
+  const switchTab = (nextTab: CustomerTab) => {
+    setActiveTab(nextTab)
+    router.push(`/customer?tab=${nextTab}`, { scroll: false })
+  }
 
   // Requirements State
   const [requirements, setRequirements] = useState<CustomerRequirementItem[]>([])
@@ -73,6 +176,7 @@ export default function CustomerDashboardPage() {
 
   // Offers State
   const [offersList, setOffersList] = useState<any[]>([])
+  const [actionFeedback, setActionFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
   // Visits State
   const [visitsList, setVisitsList] = useState<any[]>([])
@@ -80,63 +184,188 @@ export default function CustomerDashboardPage() {
   // Inquiries State
   const [inquiriesList, setInquiriesList] = useState<any[]>([])
 
-  useEffect(() => {
-    async function fetchCustomerData() {
-      try {
-        const supabase = createClient()
-        const { data: { user } } = await supabase.auth.getUser()
+  const loadAllCustomerData = async () => {
+    if (!hasServerCustomerSession) {
+      setIsInitializing(true)
+    }
+    setInitError(null)
+    try {
+      const supabase = createClient()
+      let resolvedUserId = hasServerCustomerSession ? portalSession!.userId : null
 
-        if (user) {
-          setCurrentUserId(user.id)
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('full_name')
-            .eq('id', user.id)
-            .single()
+      if (!resolvedUserId) {
+        const {
+          data: { user },
+          error: authErr,
+        } = await supabase.auth.getUser()
 
-          if (profile?.full_name) {
-            setUserName(profile.full_name)
-          }
-
-          // 1. Fetch Customer Requirements
-          fetchRequirements()
-
-          // 2. Fetch Favorites
-          fetchFavorites(user.id)
-
-          // 3. Fetch Offers
-          fetchOffers()
-
-          // 4. Fetch Visits
-          fetchVisits()
-
-          // 5. Fetch Inquiries
-          const { data: inqs } = await supabase
-            .from('inquiries')
-            .select('*, properties(title, city, price)')
-            .eq('sender_id', user.id)
-            .order('created_at', { ascending: false })
-
-          if (inqs) setInquiriesList(inqs)
+        if (authErr || !user) {
+          router.replace('/login?portal=customer&redirect=/customer')
+          return
         }
-      } catch (err) {
-        console.error('Failed to load customer data:', err)
+
+        const profile = await fetchOwnProfile(supabase, user.id)
+        if (!profile) {
+          setInitError('Unable to verify your customer profile. Please refresh or sign in again.')
+          return
+        }
+
+        if (profile.role === 'owner') {
+          router.replace('/owner')
+          return
+        }
+        if (profile.role === 'admin') {
+          router.replace('/admin')
+          return
+        }
+
+        resolvedUserId = user.id
+        setCurrentUserId(user.id)
+        if (profile.full_name) {
+          setUserName(profile.full_name)
+        }
+      }
+
+      const [inquiriesRes] = await Promise.all([
+        supabase
+          .from('inquiries')
+          .select('*, properties(title, city, price)')
+          .eq('sender_id', resolvedUserId)
+          .order('created_at', { ascending: false }),
+        fetchRequirements(),
+        fetchFavorites(resolvedUserId),
+        fetchOffers(),
+        fetchVisits(),
+      ])
+
+      if (inquiriesRes.data) setInquiriesList(inquiriesRes.data)
+    } catch (err: unknown) {
+      setInitError(err instanceof Error ? err.message : 'Failed to load customer dashboard data.')
+    } finally {
+      setIsInitializing(false)
+    }
+  }
+
+  useEffect(() => {
+    loadAllCustomerData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Defer MCDM recommendations call until the Recommendations tab is active
+  useEffect(() => {
+    if (activeTab !== 'recommendations' || !selectedReqForRecs) return
+    if (loadedRecReqIdRef.current === selectedReqForRecs) return
+    const matchedReq = requirements.find((r) => r.id === selectedReqForRecs)
+    if (matchedReq) {
+      loadedRecReqIdRef.current = matchedReq.id
+      fetchRecommendationsForRequirement(matchedReq)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, selectedReqForRecs, requirements])
+
+  const fetchDiscoverProperties = async () => {
+    setIsLoadingDiscover(true)
+    setDiscoverError(null)
+    try {
+      const params = new URLSearchParams()
+      if (discoverSearch.trim()) params.set('q', discoverSearch.trim())
+      if (discoverCategory) params.set('category', discoverCategory)
+      if (discoverType) params.set('listing_type', discoverType)
+      params.set('sort_by', discoverSort)
+      params.set('page', String(discoverPage))
+      params.set('limit', String(discoverLimit))
+
+      const res = await fetch(`/api/properties?${params.toString()}`)
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}))
+        setDiscoverError(errData.error || 'Failed to load published properties.')
+        return
+      }
+      const data = await res.json()
+      const mapped: PropertyCompareItem[] = (data.properties || []).map((p: any) => ({
+        id: p.id,
+        title: p.title,
+        category: p.category,
+        sub_category: p.sub_category,
+        listing_type: p.listing_type,
+        price: Number(p.price),
+        area_sqft: typeof p.area_sqft === 'number' && p.area_sqft > 0 ? p.area_sqft : null,
+        bedrooms: typeof p.bedrooms === 'number' && p.bedrooms > 0 ? p.bedrooms : null,
+        bathrooms: typeof p.bathrooms === 'number' && p.bathrooms > 0 ? p.bathrooms : null,
+        city: p.city,
+        locality: p.locality || '',
+        amenities: Array.isArray(p.amenities) ? p.amenities : [],
+        verification_stage: p.verification_stage,
+        image_url: p.image_url || '',
+        is_demo: Boolean(p.is_demo),
+      }))
+      setDiscoverListings(mapped)
+      setDiscoverTotalCount(data.totalCount || 0)
+      setDiscoverTotalPages(Math.max(1, data.totalPages || 1))
+    } catch {
+      setDiscoverError('Unable to reach property catalog.')
+    } finally {
+      setIsLoadingDiscover(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!hasLoadedDiscoverRef.current) {
+      hasLoadedDiscoverRef.current = true
+      fetchDiscoverProperties()
+      return
+    }
+    const timer = setTimeout(() => {
+      fetchDiscoverProperties()
+    }, 200)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discoverSearch, discoverCategory, discoverType, discoverSort, discoverPage, discoverLimit])
+
+  const handleToggleDiscoverFavorite = async (propertyId: string) => {
+    if (!currentUserId) return
+    const existingFav = favorites.find((f) => f.propertyId === propertyId)
+    const supabase = createClient()
+    if (existingFav) {
+      const prev = favorites
+      setFavorites((list) => list.filter((f) => f.propertyId !== propertyId))
+      const { error } = await supabase.from('saved_properties').delete().eq('id', existingFav.id)
+      if (error) setFavorites(prev)
+    } else {
+      const { data, error } = await supabase
+        .from('saved_properties')
+        .insert({ user_id: currentUserId, property_id: propertyId })
+        .select('id')
+        .single()
+      if (!error && data) {
+        fetchFavorites(currentUserId)
       }
     }
-    fetchCustomerData()
-  }, [])
+  }
+
+  const toggleCompare = (item: PropertyCompareItem) => {
+    setCompareItems((prev) => {
+      const exists = prev.some((p) => p.id === item.id)
+      if (exists) return prev.filter((p) => p.id !== item.id)
+      if (prev.length >= 4) return prev
+      return [...prev, item]
+    })
+  }
 
   const fetchRequirements = async () => {
     try {
       const res = await fetch('/api/requirements')
+      if (res.status === 401) {
+        router.replace('/login?portal=customer&redirect=/customer&error=session_expired')
+        return
+      }
       if (res.ok) {
         const data = await res.json()
         const reqs = data.requirements || []
         setRequirements(reqs)
 
-        if (reqs.length > 0) {
+        if (reqs.length > 0 && !selectedReqForRecs) {
           setSelectedReqForRecs(reqs[0].id)
-          fetchRecommendationsForRequirement(reqs[0])
         }
       }
     } catch (err) {
@@ -155,8 +384,13 @@ export default function CustomerDashboardPage() {
       if (savedProps) {
         const mappedFavs = savedProps.map((s: any) => {
           const prop = s.properties
-          const img = prop?.property_images?.find((i: any) => i.is_primary)?.image_url ||
-            prop?.property_images?.[0]?.image_url || ''
+          const photoImgs = (prop?.property_images || []).filter(
+            (i: any) => i?.image_url && !isVideoUrl(i.image_url)
+          )
+          const img =
+            photoImgs.find((i: any) => i.is_primary)?.image_url ||
+            photoImgs[0]?.image_url ||
+            ''
           return {
             id: s.id,
             propertyId: s.property_id,
@@ -252,38 +486,62 @@ export default function CustomerDashboardPage() {
       if (res.ok) {
         setIsRequirementModalOpen(false)
         setNewReqTitle('')
+        setActionFeedback({ type: 'success', message: 'Requirement profile saved and recommendations updated.' })
         fetchRequirements()
+      } else {
+        const errData = await res.json().catch(() => ({}))
+        setActionFeedback({ type: 'error', message: errData.error || 'Failed to save requirement.' })
       }
     } catch (err) {
       console.error('Failed to submit requirement:', err)
+      setActionFeedback({ type: 'error', message: 'Network error submitting requirement.' })
     } finally {
       setIsSubmittingReq(false)
     }
   }
 
-  // Delete Requirement
+  // Delete Requirement (optimistic removal with rollback on failure)
   const handleDeleteRequirement = async (id: string) => {
+    const prevRequirements = requirements
+    const prevRecommendations = recommendations
+    setRequirements((prev) => prev.filter((r) => r.id !== id))
+    if (selectedReqForRecs === id) {
+      loadedRecReqIdRef.current = null
+      setRecommendations([])
+    }
     try {
       const res = await fetch(`/api/requirements?id=${id}`, { method: 'DELETE' })
       if (res.ok) {
-        setRequirements((prev) => prev.filter((r) => r.id !== id))
-        if (selectedReqForRecs === id) {
-          setRecommendations([])
-        }
+        setActionFeedback({ type: 'success', message: 'Requirement deleted.' })
+      } else {
+        setRequirements(prevRequirements)
+        setRecommendations(prevRecommendations)
+        const errData = await res.json().catch(() => ({}))
+        setActionFeedback({ type: 'error', message: errData.error || 'Failed to delete requirement.' })
       }
     } catch (err) {
+      setRequirements(prevRequirements)
+      setRecommendations(prevRecommendations)
       console.error('Failed to delete requirement:', err)
+      setActionFeedback({ type: 'error', message: 'Network error deleting requirement.' })
     }
   }
 
-  // Remove Favorite
+  // Remove Favorite (optimistic removal with rollback on failure)
   const handleRemoveFavorite = async (favId: string) => {
+    const prevFavorites = favorites
+    setFavorites((prev) => prev.filter((f) => f.id !== favId))
     try {
       const supabase = createClient()
-      await supabase.from('saved_properties').delete().eq('id', favId)
-      setFavorites((prev) => prev.filter((f) => f.id !== favId))
-    } catch (err) {
-      console.error('Failed to remove favorite:', err)
+      const { error } = await supabase.from('saved_properties').delete().eq('id', favId)
+      if (error) throw error
+      setActionFeedback({ type: 'success', message: 'Property removed from saved list.' })
+    } catch (err: unknown) {
+      setFavorites(prevFavorites)
+      setActionFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to remove saved property.',
+      })
     }
   }
 
@@ -295,57 +553,175 @@ export default function CustomerDashboardPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ booking_id: bookingId, status: 'cancelled' }),
       })
-      if (res.ok) fetchVisits()
+      if (res.ok) {
+        setActionFeedback({ type: 'success', message: 'Visit booking cancelled.' })
+        fetchVisits()
+      } else {
+        const errData = await res.json().catch(() => ({}))
+        setActionFeedback({ type: 'error', message: errData.error || 'Unable to cancel visit booking.' })
+      }
     } catch (err) {
       console.error('Failed to cancel visit:', err)
+      setActionFeedback({ type: 'error', message: 'Network error cancelling visit.' })
     }
   }
 
-  // Withdraw Offer
-  const handleWithdrawOffer = async (offerId: string) => {
+  const handleCustomerLogout = async () => {
+    const supabase = createClient()
+    await Promise.allSettled([
+      fetch('/api/auth/logout', { method: 'POST' }),
+      supabase.auth.signOut({ scope: 'local' }),
+    ])
+    window.location.assign('/login?portal=customer')
+  }
+
+  // Offer Actions (Withdraw, Accept Counteroffer, Reject Counteroffer, Toggle Consent)
+  const handleCustomerOfferAction = async (
+    offerId: string,
+    action: 'withdraw' | 'accept' | 'reject' | 'update_consent',
+    consentValue?: boolean
+  ) => {
+    setActionFeedback(null)
     try {
+      const payload: Record<string, unknown> = { offer_id: offerId, action }
+      if (action === 'update_consent') {
+        payload.is_anonymous_consented = Boolean(consentValue)
+      }
       const res = await fetch('/api/offers', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ offer_id: offerId, action: 'withdraw' }),
+        body: JSON.stringify(payload),
       })
-      if (res.ok) fetchOffers()
+      const data = await res.json()
+      if (res.ok) {
+        setActionFeedback({
+          type: 'success',
+          message:
+            action === 'update_consent'
+              ? `Public transparency consent ${consentValue ? 'enabled' : 'withdrawn'}.`
+              : `Offer updated (${action}).`,
+        })
+        fetchOffers()
+      } else {
+        setActionFeedback({ type: 'error', message: data.error || 'Failed to update offer.' })
+      }
     } catch (err) {
-      console.error('Failed to withdraw offer:', err)
+      setActionFeedback({ type: 'error', message: 'Failed to process offer update.' })
+      console.error('Failed to process customer offer action:', err)
     }
+  }
+
+  if (isInitializing) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
+        <Header />
+        <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
+          <div className="h-36 rounded-3xl bg-slate-200/70 animate-pulse" />
+          <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
+            <Loader2 className="w-4 h-4 animate-spin text-[#10B981]" />
+            <span>Loading Customer Portal...</span>
+          </div>
+          <div className="h-72 rounded-2xl bg-slate-200/60 animate-pulse" />
+        </main>
+        <Footer />
+      </div>
+    )
   }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
       <Header />
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
         
         {/* Welcome Banner */}
-        <div className="bg-[#0F2D4A] text-white p-6 sm:p-8 rounded-3xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+        <div className="bg-[#0F2D4A] text-white p-6 sm:p-8 rounded-3xl flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 shadow-sm">
           <div className="space-y-1">
             <Badge variant="mint" className="bg-[#10B981]/20 text-[#10B981] border-[#10B981]/30 mb-1">
               Customer Portal
             </Badge>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Welcome back, {userName}</h1>
             <p className="text-xs sm:text-sm text-slate-300">
-              Explore intelligent recommendations, manage search requirements, and track visit bookings.
+              Discover verified listings, run multi-criteria recommendations, and manage saved homes, offers, inquiries, and visits.
             </p>
           </div>
 
-          <Button
-            onClick={() => setIsRequirementModalOpen(true)}
-            variant="primary"
-            className="font-bold gap-1.5 shadow-md"
-          >
-            <Plus className="w-4 h-4" /> Add Property Requirement
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/explore"
+              className={buttonVariants({ variant: 'secondary', className: 'font-bold gap-1.5 shadow-md' })}
+            >
+              <Building2 className="w-4 h-4" /> Explore Properties
+            </Link>
+            <Button
+              onClick={() => setIsRequirementModalOpen(true)}
+              variant="primary"
+              className="font-bold gap-1.5 shadow-md"
+            >
+              <Plus className="w-4 h-4" /> Add Requirement
+            </Button>
+            <Link
+              href="/settings"
+              className={buttonVariants({
+                variant: 'outline',
+                className: 'font-bold border-slate-600 text-white bg-transparent hover:bg-slate-800 gap-1.5',
+              })}
+            >
+              <Settings className="w-4 h-4" /> My Profile
+            </Link>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleCustomerLogout}
+              className="font-bold border-rose-400/50 text-rose-200 hover:bg-rose-950/60 gap-1.5"
+            >
+              <LogOut className="w-4 h-4" /> Logout
+            </Button>
+          </div>
         </div>
 
+        {initError && (
+          <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-bold flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{initError}</span>
+            </div>
+            <Button variant="outline" size="sm" onClick={loadAllCustomerData} className="font-bold bg-white">
+              Retry
+            </Button>
+          </div>
+        )}
+
+        {actionFeedback && (
+          <div
+            className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between ${
+              actionFeedback.type === 'success'
+                ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                : 'bg-rose-50 text-rose-800 border-rose-200'
+            }`}
+          >
+            <span>{actionFeedback.message}</span>
+            <button onClick={() => setActionFeedback(null)} className="text-gray-500 hover:text-gray-800 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Tab Switcher */}
-        <div className="flex border-b border-gray-200 gap-2 sm:gap-6 text-xs font-bold overflow-x-auto pb-1">
+        <div className="flex border-b border-gray-200 gap-2 sm:gap-5 text-xs font-bold overflow-x-auto pb-1">
           <button
-            onClick={() => setActiveTab('wizard')}
+            onClick={() => switchTab('discover')}
+            className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'discover'
+                ? 'border-[#10B981] text-[#0F2D4A]'
+                : 'border-transparent text-gray-400 hover:text-gray-700'
+            }`}
+          >
+            <Building2 className="w-4 h-4 text-[#10B981]" /> Discover Properties ({discoverTotalCount})
+          </button>
+
+          <button
+            onClick={() => switchTab('wizard')}
             className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'wizard'
                 ? 'border-[#10B981] text-[#0F2D4A]'
@@ -356,7 +732,7 @@ export default function CustomerDashboardPage() {
           </button>
 
           <button
-            onClick={() => setActiveTab('recommendations')}
+            onClick={() => switchTab('recommendations')}
             className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'recommendations'
                 ? 'border-[#10B981] text-[#0F2D4A]'
@@ -367,7 +743,7 @@ export default function CustomerDashboardPage() {
           </button>
 
           <button
-            onClick={() => setActiveTab('requirements')}
+            onClick={() => switchTab('requirements')}
             className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'requirements'
                 ? 'border-[#10B981] text-[#0F2D4A]'
@@ -378,18 +754,18 @@ export default function CustomerDashboardPage() {
           </button>
 
           <button
-            onClick={() => setActiveTab('favorites')}
+            onClick={() => switchTab('favorites')}
             className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'favorites'
                 ? 'border-[#10B981] text-[#0F2D4A]'
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <Heart className="w-4 h-4" /> Saved Favorites ({favorites.length})
+            <Heart className="w-4 h-4" /> Saved Properties ({favorites.length})
           </button>
 
           <button
-            onClick={() => setActiveTab('offers')}
+            onClick={() => switchTab('offers')}
             className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'offers'
                 ? 'border-[#10B981] text-[#0F2D4A]'
@@ -400,27 +776,184 @@ export default function CustomerDashboardPage() {
           </button>
 
           <button
-            onClick={() => setActiveTab('visits')}
+            onClick={() => switchTab('visits')}
             className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'visits'
                 ? 'border-[#10B981] text-[#0F2D4A]'
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <CalendarCheck className="w-4 h-4" /> Visit Bookings ({visitsList.length})
+            <CalendarCheck className="w-4 h-4" /> My Visits ({visitsList.length})
           </button>
 
           <button
-            onClick={() => setActiveTab('inquiries')}
+            onClick={() => switchTab('inquiries')}
             className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'inquiries'
                 ? 'border-[#10B981] text-[#0F2D4A]'
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <MessageSquare className="w-4 h-4" /> Customer Enquiries & Messages ({inquiriesList.length})
+            <MessageSquare className="w-4 h-4" /> My Inquiries & Messages ({inquiriesList.length})
           </button>
         </div>
+
+        {/* TAB: DISCOVER ALL PUBLISHED PROPERTIES */}
+        {activeTab === 'discover' && (
+          <div className="space-y-6">
+            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+                <div className="lg:col-span-2 relative">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    placeholder="Search city, locality, address, or title..."
+                    value={discoverSearch}
+                    onChange={(e) => {
+                      setDiscoverSearch(e.target.value)
+                      setDiscoverPage(1)
+                    }}
+                    className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
+                  />
+                </div>
+                <select
+                  value={discoverCategory}
+                  onChange={(e) => {
+                    setDiscoverCategory(e.target.value)
+                    setDiscoverPage(1)
+                  }}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
+                >
+                  <option value="">All Categories</option>
+                  <option value="residential">Residential</option>
+                  <option value="commercial">Commercial</option>
+                  <option value="land">Plots &amp; Land</option>
+                  <option value="other">Other</option>
+                </select>
+                <select
+                  value={discoverType}
+                  onChange={(e) => {
+                    setDiscoverType(e.target.value)
+                    setDiscoverPage(1)
+                  }}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
+                >
+                  <option value="">All Deal Types</option>
+                  <option value="sale">For Sale</option>
+                  <option value="rent">For Rent</option>
+                  <option value="lease">Long Lease</option>
+                </select>
+                <select
+                  value={discoverSort}
+                  onChange={(e) => {
+                    setDiscoverSort(e.target.value)
+                    setDiscoverPage(1)
+                  }}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="price_asc">Price: Low to High</option>
+                  <option value="price_desc">Price: High to Low</option>
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-xs text-gray-500 font-semibold">
+                <span>
+                  {isLoadingDiscover
+                    ? 'Loading published properties...'
+                    : `Showing ${discoverListings.length} of ${discoverTotalCount} published properties`}
+                </span>
+                <div className="flex items-center gap-3">
+                  {compareItems.length > 0 && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setIsCompareOpen(true)}
+                      className="font-bold gap-1.5"
+                    >
+                      <Layers className="w-3.5 h-3.5" /> Compare ({compareItems.length}/4)
+                    </Button>
+                  )}
+                  <select
+                    value={discoverLimit}
+                    onChange={(e) => {
+                      setDiscoverLimit(parseInt(e.target.value, 10))
+                      setDiscoverPage(1)
+                    }}
+                    className="px-2 py-1 bg-gray-50 border border-gray-200 rounded-lg text-xs"
+                  >
+                    <option value={12}>12 / page</option>
+                    <option value={24}>24 / page</option>
+                    <option value={48}>48 / page</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {discoverError && (
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-bold text-rose-800 flex items-center justify-between">
+                <span>{discoverError}</span>
+                <Button variant="outline" size="sm" onClick={fetchDiscoverProperties} className="bg-white font-bold">
+                  Retry
+                </Button>
+              </div>
+            )}
+
+            {isLoadingDiscover ? (
+              <div className="p-12 text-center text-xs text-gray-500 flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-[#10B981]" /> Loading published listings...
+              </div>
+            ) : discoverListings.length > 0 ? (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {discoverListings.map((prop) => {
+                    const isFav = favorites.some((f) => f.propertyId === prop.id)
+                    const isCompared = compareItems.some((c) => c.id === prop.id)
+                    return (
+                      <PropertyCard
+                        key={prop.id}
+                        property={{ ...prop, is_favorite: isFav }}
+                        isCompared={isCompared}
+                        onToggleCompare={toggleCompare}
+                        onToggleFavorite={handleToggleDiscoverFavorite}
+                      />
+                    )
+                  })}
+                </div>
+                {discoverTotalPages > 1 && (
+                  <div className="flex items-center justify-center gap-3 pt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={discoverPage <= 1}
+                      onClick={() => setDiscoverPage((p) => Math.max(1, p - 1))}
+                      className="font-bold gap-1"
+                    >
+                      <ChevronLeft className="w-4 h-4" /> Previous
+                    </Button>
+                    <span className="text-xs font-bold text-gray-600">
+                      Page {discoverPage} of {discoverTotalPages}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={discoverPage >= discoverTotalPages}
+                      onClick={() => setDiscoverPage((p) => Math.min(discoverTotalPages, p + 1))}
+                      className="font-bold gap-1"
+                    >
+                      Next <ChevronRight className="w-4 h-4" />
+                    </Button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="p-12 text-center text-xs text-gray-500 bg-white rounded-2xl border border-dashed border-gray-200 space-y-2">
+                <p className="font-bold text-[#0F2D4A] text-sm">No published properties match your current view.</p>
+                <p>Adjust your search filters or start the Guided Search Wizard.</p>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* TAB 0: FIND MY IDEAL PROPERTY WIZARD */}
         {activeTab === 'wizard' && (
@@ -428,7 +961,7 @@ export default function CustomerDashboardPage() {
             <FindIdealPropertyWizard
               onRequirementSaved={() => {
                 fetchRequirements()
-                setActiveTab('recommendations')
+                switchTab('recommendations')
               }}
             />
           </div>
@@ -495,7 +1028,14 @@ export default function CustomerDashboardPage() {
                           </div>
 
                           <div className="text-xs text-gray-500">
-                            {rec.property.city} {rec.property.locality ? `• ${rec.property.locality}` : ''} • {rec.property.bedrooms} BHK • {rec.property.area_sqft} sq.ft
+                            {[
+                              rec.property.city,
+                              rec.property.locality || null,
+                              rec.property.bedrooms && rec.property.bedrooms > 0 ? `${rec.property.bedrooms} BHK` : null,
+                              rec.property.area_sqft && rec.property.area_sqft > 0 ? `${rec.property.area_sqft} sq.ft` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' • ')}
                           </div>
 
                           <p className="text-[11px] text-[#10B981] font-semibold italic border-t pt-2 border-gray-100">
@@ -505,26 +1045,72 @@ export default function CustomerDashboardPage() {
 
                         <div className="p-3 bg-slate-50 border-t border-gray-100 flex items-center justify-between text-xs">
                           <span className="text-gray-500">Score Breakdown:</span>
-                          <Link href={`/property/${rec.property.id}`}>
-                            <Button variant="outline" size="sm" className="font-bold">
-                              View Details
-                            </Button>
+                          <Link
+                            href={`/property/${rec.property.id}`}
+                            className={buttonVariants({ variant: 'outline', size: 'sm', className: 'font-bold' })}
+                          >
+                            View Details
                           </Link>
                         </div>
                       </Card>
                     ))}
                   </div>
+                ) : requirements.length === 0 ? (
+                  <div className="p-12 text-center text-xs text-gray-500 bg-slate-50 rounded-2xl border border-dashed space-y-3">
+                    <p className="font-bold text-[#0F2D4A] text-sm">
+                      Save a requirement to see personalized MCDM match scores.
+                    </p>
+                    <p className="max-w-md mx-auto">
+                      You can also browse all currently published properties immediately in the Discover Properties tab.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <Button
+                        onClick={() => switchTab('discover')}
+                        variant="secondary"
+                        size="sm"
+                        className="font-bold"
+                      >
+                        Browse Published Properties ({discoverTotalCount})
+                      </Button>
+                      <Button
+                        onClick={() => switchTab('wizard')}
+                        variant="outline"
+                        size="sm"
+                        className="font-bold"
+                      >
+                        Launch Guided Wizard
+                      </Button>
+                      <Button
+                        onClick={() => setIsRequirementModalOpen(true)}
+                        variant="primary"
+                        size="sm"
+                        className="font-bold"
+                      >
+                        Add Requirement
+                      </Button>
+                    </div>
+                  </div>
                 ) : (
                   <div className="p-12 text-center text-xs text-gray-500 bg-slate-50 rounded-2xl border border-dashed space-y-3">
                     <p>No exact matching properties found for this requirement.</p>
-                    <Button
-                      onClick={() => setIsRequirementModalOpen(true)}
-                      variant="primary"
-                      size="sm"
-                      className="font-bold"
-                    >
-                      Create or Adjust Preferences
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        onClick={() => switchTab('discover')}
+                        variant="secondary"
+                        size="sm"
+                        className="font-bold"
+                      >
+                        Browse All Published Properties ({discoverTotalCount})
+                      </Button>
+                      <Button
+                        onClick={() => setIsRequirementModalOpen(true)}
+                        variant="primary"
+                        size="sm"
+                        className="font-bold"
+                      >
+                        Create or Adjust Preferences
+                      </Button>
+                    </div>
                   </div>
                 )}
               </CardContent>
@@ -600,7 +1186,7 @@ export default function CustomerDashboardPage() {
                           onClick={() => {
                             setSelectedReqForRecs(req.id)
                             fetchRecommendationsForRequirement(req)
-                            setActiveTab('recommendations')
+                            switchTab('recommendations')
                           }}
                           variant="outline"
                           size="sm"
@@ -630,8 +1216,11 @@ export default function CustomerDashboardPage() {
                       <div className="text-lg font-black text-[#0F2D4A]">{fav.price}</div>
                     </div>
                     <div className="p-3 bg-slate-50 border-t flex justify-between items-center text-xs">
-                      <Link href={`/property/${fav.propertyId}`}>
-                        <Button variant="outline" size="sm" className="font-bold">View</Button>
+                      <Link
+                        href={`/property/${fav.propertyId}`}
+                        className={buttonVariants({ variant: 'outline', size: 'sm', className: 'font-bold' })}
+                      >
+                        View
                       </Link>
                       <button
                         onClick={() => handleRemoveFavorite(fav.id)}
@@ -668,6 +1257,7 @@ export default function CustomerDashboardPage() {
                         <th className="px-5 py-3">Listed Price</th>
                         <th className="px-5 py-3">Your Offer</th>
                         <th className="px-5 py-3">Counter Offer</th>
+                        <th className="px-5 py-3">Public Consent</th>
                         <th className="px-5 py-3">Status</th>
                         <th className="px-5 py-3 text-right">Actions</th>
                       </tr>
@@ -675,22 +1265,66 @@ export default function CustomerDashboardPage() {
                     <tbody className="divide-y divide-gray-100">
                       {offersList.map((off: any) => (
                         <tr key={off.id}>
-                          <td className="px-5 py-4 font-bold text-[#0F2D4A]">{off.properties?.title}</td>
-                          <td className="px-5 py-4">₹{Number(off.properties?.price).toLocaleString()}</td>
-                          <td className="px-5 py-4 font-bold text-[#10B981]">₹{Number(off.offer_amount).toLocaleString()}</td>
-                          <td className="px-5 py-4">
-                            {off.counter_amount ? `₹${Number(off.counter_amount).toLocaleString()}` : '—'}
+                          <td className="px-5 py-4 font-bold text-[#0F2D4A]">
+                            <Link href={`/property/${off.property_id}`} className="hover:text-[#10B981]">
+                              {off.properties?.title || 'Property Listing'}
+                            </Link>
+                          </td>
+                          <td className="px-5 py-4">₹{Number(off.properties?.price || 0).toLocaleString('en-IN')}</td>
+                          <td className="px-5 py-4 font-bold text-[#10B981]">₹{Number(off.offer_amount).toLocaleString('en-IN')}</td>
+                          <td className="px-5 py-4 font-semibold text-amber-700">
+                            {off.counter_amount ? `₹${Number(off.counter_amount).toLocaleString('en-IN')}` : '—'}
                           </td>
                           <td className="px-5 py-4">
-                            <Badge variant={off.status === 'accepted' ? 'emerald' : off.status === 'rejected' ? 'neutral' : 'warning'}>
+                            {['pending', 'countered'].includes(off.status) ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCustomerOfferAction(off.id, 'update_consent', !off.is_anonymous_consented)
+                                }
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
+                                  off.is_anonymous_consented
+                                    ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                                }`}
+                              >
+                                {off.is_anonymous_consented ? 'Consented (Public)' : 'Private Only'}
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-gray-400">
+                                {off.is_anonymous_consented ? 'Consented' : 'Private'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-5 py-4">
+                            <Badge variant={off.status === 'accepted' ? 'emerald' : off.status === 'rejected' || off.status === 'withdrawn' ? 'neutral' : 'warning'}>
                               {off.status}
                             </Badge>
                           </td>
-                          <td className="px-5 py-4 text-right">
-                            {off.status === 'pending' && (
+                          <td className="px-5 py-4 text-right space-x-2 whitespace-nowrap">
+                            {off.status === 'countered' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCustomerOfferAction(off.id, 'accept')}
+                                  className="text-emerald-700 hover:underline font-bold cursor-pointer"
+                                >
+                                  Accept Counter
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCustomerOfferAction(off.id, 'reject')}
+                                  className="text-amber-700 hover:underline font-semibold cursor-pointer"
+                                >
+                                  Decline
+                                </button>
+                              </>
+                            )}
+                            {['pending', 'countered'].includes(off.status) && (
                               <button
-                                onClick={() => handleWithdrawOffer(off.id)}
-                                className="text-rose-600 hover:underline font-semibold"
+                                type="button"
+                                onClick={() => handleCustomerOfferAction(off.id, 'withdraw')}
+                                className="text-rose-600 hover:underline font-semibold cursor-pointer"
                               >
                                 Withdraw
                               </button>
@@ -777,23 +1411,53 @@ export default function CustomerDashboardPage() {
           </Card>
         )}
 
-        {/* TAB 6: MESSAGES & CHAT */}
+        {/* TAB 6: MESSAGES & MY INQUIRIES */}
         {activeTab === 'inquiries' && (
-          <div className="space-y-4">
-            <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-xs flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-[#0F2D4A] flex items-center gap-2">
-                  <MessageSquare className="w-5 h-5 text-[#10B981]" /> Conversations & Owner Chat
-                </h2>
-                <p className="text-xs text-gray-500">
-                  Property-specific private messaging system directly with verified property owners
-                </p>
-              </div>
-            </div>
-            <ConversationsInbox
-              currentUserId={currentUserId || ''}
-              userRole="customer"
-            />
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base text-[#0F2D4A] flex items-center gap-2">
+                  <MessageSquare className="w-5 h-5 text-[#10B981]" /> Direct Conversations & Messages
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Property-specific private messaging threads with property owners
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ConversationsInbox
+                  currentUserId={currentUserId || ''}
+                  userRole="customer"
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base text-[#0F2D4A]">My Submitted Inquiries ({inquiriesList.length})</CardTitle>
+                <CardDescription className="text-xs">Formal contact inquiries sent from property listings</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {inquiriesList.length > 0 ? (
+                  <div className="divide-y divide-gray-100 text-xs">
+                    {inquiriesList.map((inq: any) => (
+                      <div key={inq.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="space-y-1">
+                          <Link href={`/property/${inq.property_id}`} className="font-bold text-[#0F2D4A] hover:text-[#10B981]">
+                            {inq.properties?.title || 'Property Listing'}
+                          </Link>
+                          <p className="text-gray-600">{inq.message}</p>
+                        </div>
+                        <span className="text-[11px] text-gray-400 shrink-0">
+                          {new Date(inq.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-8 text-center text-xs text-gray-500">No formal property inquiries submitted yet.</div>
+                )}
+              </CardContent>
+            </Card>
           </div>
         )}
 
@@ -928,7 +1592,30 @@ export default function CustomerDashboardPage() {
 
       </main>
 
+      {isCompareOpen && (
+        <CompareModal
+          isOpen={isCompareOpen}
+          onClose={() => setIsCompareOpen(false)}
+          properties={compareItems}
+          onRemove={(id) => setCompareItems((prev) => prev.filter((p) => p.id !== id))}
+        />
+      )}
+
       <Footer />
     </div>
+  )
+}
+
+export default function CustomerDashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#FAFCFB] text-xs text-gray-500">
+          Loading Customer Portal...
+        </div>
+      }
+    >
+      <CustomerDashboardContent />
+    </Suspense>
   )
 }

@@ -1,6 +1,6 @@
 import React from 'react'
 import { FolderOpen } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonVariants } from '@/components/ui/Button'
 
 interface EmptyStateProps {
   icon?: React.ReactNode
@@ -31,10 +31,8 @@ export function EmptyState({
       
       {actionLabel && (
         actionHref ? (
-          <a href={actionHref}>
-            <Button variant="primary" size="sm" className="font-bold">
-              {actionLabel}
-            </Button>
+          <a href={actionHref} className={buttonVariants({ variant: 'primary', size: 'sm', className: 'font-bold' })}>
+            {actionLabel}
           </a>
         ) : (
           <Button variant="primary" size="sm" onClick={onAction} className="font-bold">

@@ -3,56 +3,48 @@
 import React, { useEffect, useState } from 'react'
 
 export function BrandedIntro() {
-  const [phase, setPhase] = useState<'emblem' | 'motion' | 'wordmark' | 'tagline' | 'fadeout' | 'done'>('emblem')
+  const [phase, setPhase] = useState<'emblem' | 'motion' | 'wordmark' | 'tagline' | 'fadeout' | 'done'>('done')
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const classList = document.documentElement.classList
-      if (classList.contains('intro-done')) {
-        const tDone = setTimeout(() => setPhase('done'), 0)
-        return () => clearTimeout(tDone)
-      }
+    if (typeof window === 'undefined') return
 
-      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches || classList.contains('intro-reduced')
-      if (prefersReduced) {
-        const tTag = setTimeout(() => setPhase('tagline'), 0)
-        const tReduce = setTimeout(() => {
-          setPhase('fadeout')
-          classList.add('intro-revealing')
-          setTimeout(() => {
-            setPhase('done')
-            classList.remove('intro-pending', 'intro-revealing', 'intro-reduced')
-            classList.add('intro-done')
-          }, 300)
-        }, 300)
-        return () => {
-          clearTimeout(tTag)
-          clearTimeout(tReduce)
-        }
-      }
+    const classList = document.documentElement.classList
+    let alreadySeen = false
+    try {
+      alreadySeen = window.sessionStorage?.getItem('propnexa_intro_seen') === '1'
+    } catch {
+      alreadySeen = false
     }
 
-    // Sequence timeline (1.5-1.9s intro + 0.4s reveal transition):
-    // 0.0s - 0.4s: emblem phase (Warm white bg + PropNexa emblem)
-    // 0.4s - 1.0s: motion phase (Subtle building/orbit motion)
-    // 1.0s - 1.5s: wordmark phase (PropNexa wordmark appears)
-    // 1.5s - 1.9s: tagline phase ("Property + Next-Generation Technology")
-    // 1.9s - 2.3s: fadeout phase (Smooth reveal transition into Home)
-    // 2.3s+: done phase
+    const prefersReduced =
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      classList.contains('intro-done') ||
+      alreadySeen ||
+      window.location.pathname !== '/'
 
-    const t1 = setTimeout(() => setPhase('motion'), 400)
-    const t2 = setTimeout(() => setPhase('wordmark'), 1000)
-    const t3 = setTimeout(() => setPhase('tagline'), 1500)
-    const t4 = setTimeout(() => {
-      setPhase('fadeout')
-      document.documentElement.classList.add('intro-revealing')
-    }, 1900)
+    if (prefersReduced) {
+      classList.remove('intro-pending', 'intro-revealing', 'intro-reduced')
+      classList.add('intro-done')
+      setPhase('done')
+      return
+    }
 
+    try {
+      window.sessionStorage?.setItem('propnexa_intro_seen', '1')
+    } catch {
+      // Ignore storage errors
+    }
+
+    setPhase('emblem')
+    const t1 = setTimeout(() => setPhase('motion'), 180)
+    const t2 = setTimeout(() => setPhase('wordmark'), 450)
+    const t3 = setTimeout(() => setPhase('tagline'), 720)
+    const t4 = setTimeout(() => setPhase('fadeout'), 1000)
     const t5 = setTimeout(() => {
       setPhase('done')
-      document.documentElement.classList.remove('intro-pending', 'intro-revealing')
-      document.documentElement.classList.add('intro-done')
-    }, 2300)
+      classList.remove('intro-pending', 'intro-revealing', 'intro-reduced')
+      classList.add('intro-done')
+    }, 1350)
 
     return () => {
       clearTimeout(t1)

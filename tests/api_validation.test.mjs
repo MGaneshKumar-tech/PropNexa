@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { propertySchema } from '../src/lib/validation/schemas.ts'
 
 // Property listing validation schema checker
 function validatePropertyCreationInput(input) {
@@ -69,4 +70,41 @@ test('API Validation: Accepts valid commercial lease listing payload', () => {
   })
   assert.equal(res.valid, true)
   assert.equal(res.errors.length, 0)
+})
+
+test('Zod propertySchema: Allows null/omitted optional specs while still rejecting negative/zero area_sqft', () => {
+  const validMinimal = propertySchema.safeParse({
+    title: 'Spacious Independent Residence',
+    description: 'Clean well-ventilated home near schools and transit.',
+    category: 'residential',
+    sub_category: 'Independent House',
+    listing_type: 'rent',
+    price: 22000,
+    address: '12 Anna Nagar Main Road',
+    city: 'Chennai',
+    state: 'Tamil Nadu',
+    pincode: '600040',
+    area_sqft: null,
+    bedrooms: null,
+    bathrooms: null,
+    security_deposit: null,
+    status: 'published',
+  })
+  assert.equal(validMinimal.success, true)
+
+  const invalidArea = propertySchema.safeParse({
+    title: 'Spacious Independent Residence',
+    description: 'Clean well-ventilated home near schools and transit.',
+    category: 'residential',
+    sub_category: 'Independent House',
+    listing_type: 'rent',
+    price: 22000,
+    address: '12 Anna Nagar Main Road',
+    city: 'Chennai',
+    state: 'Tamil Nadu',
+    pincode: '600040',
+    area_sqft: -50,
+    status: 'draft',
+  })
+  assert.equal(invalidArea.success, false)
 })

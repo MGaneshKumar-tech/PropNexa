@@ -251,9 +251,17 @@ export function ConversationsInbox({ currentUserId, userRole }: ConversationsInb
             const prop = conv.properties
             const otherParty =
               userRole === 'owner' ? conv.customer?.full_name || 'Customer' : conv.owner?.full_name || 'Owner'
+            const orderedMessages =
+              conv.messages && conv.messages.length > 0
+                ? [...conv.messages].sort(
+                    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                  )
+                : []
             const lastMsg =
-              conv.messages && conv.messages.length > 0 ? conv.messages[conv.messages.length - 1] : null
-            const hasUnread = lastMsg && !lastMsg.is_read && lastMsg.sender_id !== currentUserId
+              orderedMessages.length > 0 ? orderedMessages[orderedMessages.length - 1] : null
+            const hasUnread = Boolean(
+              lastMsg && !lastMsg.is_read && lastMsg.sender_id !== currentUserId
+            )
 
             return (
               <button
