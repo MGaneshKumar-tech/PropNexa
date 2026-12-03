@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { requireAuth } from '@/lib/security/authGuard.ts'
 import { enquirySchema } from '@/lib/validation/schemas.ts'
@@ -40,30 +40,34 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const authResult = await requireAuth(['customer', 'owner', 'admin'])
-    if (!authResult.success) {
-      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
-    }
-
     const body = await request.json().catch(() => null)
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ error: 'Invalid inquiry payload' }, { status: 400 })
     }
 
-    const supabase = await createClient()
-    const senderId = authResult.context.user.id
-
-    // Look up trusted property owner from DB rather than trusting client recipient_id
     const propertyId = typeof body.property_id === 'string' ? body.property_id : ''
     if (!propertyId) {
       return NextResponse.json({ error: 'Property ID is required' }, { status: 400 })
     }
 
-    const { data: prop, error: propErr } = await supabase
-      .from('properties')
-      .select('id, owner_id, title, status')
-      .eq('id', propertyId)
-      .maybeSingle()
+    const supabase = await createClient()
+
+    // Run auth verification and published property lookup concurrently
+    const [authResult, propRes] = await Promise.all([
+      requireAuth(['customer', 'owner', 'admin']),
+      supabase
+        .from('properties')
+        .select('id, owner_id, title, status')
+        .eq('id', propertyId)
+        .maybeSingle(),
+    ])
+
+    if (!authResult.success) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+    }
+
+    const senderId = authResult.context.user.id
+    const { data: prop, error: propErr } = propRes
 
     if (propErr || !prop || prop.status !== 'published') {
       return NextResponse.json(
@@ -110,19 +114,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: insertErr.message }, { status: 500 })
     }
 
-    // Notify property owner using admin notification insert if available (so RLS on recipient notification succeeds safely)
-    try {
-      const adminClient = await createAdminClient()
-      await adminClient.from('notifications').insert({
-        user_id: prop.owner_id,
-        title: 'New Property Inquiry',
-        message: `${authResult.context.profile.full_name || 'A customer'} sent an inquiry regarding "${prop.title}".`,
-        link: '/owner?tab=inquiries',
-        type: 'inquiry',
-      })
-    } catch {
-      // Non-fatal if service key unavailable
-    }
+    // Notify property owner non-blocking after response flush via Next.js after()
+    const senderName = authResult.context.profile.full_name || 'A customer'
+    after(async () => {
+      try {
+        const adminClient = await createAdminClient()
+        await adminClient.from('notifications').insert({
+          user_id: prop.owner_id,
+          title: 'New Property Inquiry',
+          message: `${senderName} sent an inquiry regarding "${prop.title}".`,
+          link: '/owner?tab=inquiries',
+          type: 'inquiry',
+        })
+      } catch {
+        // Non-fatal if service key unavailable
+      }
+    })
 
     return NextResponse.json({ success: true, inquiry }, { status: 201 })
   } catch (err: unknown) {

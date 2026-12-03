@@ -76,8 +76,8 @@ CREATE INDEX IF NOT EXISTS idx_properties_amenities_gin
 CREATE INDEX IF NOT EXISTS idx_notifications_user_created
     ON public.notifications (user_id, created_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_saved_properties_user_prop
-    ON public.saved_properties (user_id, property_id);
+CREATE INDEX IF NOT EXISTS idx_saved_properties_user_created
+    ON public.saved_properties (user_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_inquiries_sender
     ON public.inquiries (sender_id, created_at DESC);

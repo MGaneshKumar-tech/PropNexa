@@ -117,113 +117,157 @@ function formatInr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`
 }
 
+let catalogCache: { items: UnifiedPropertyItem[]; expiresAtMs: number; fetchedLimit: number } | null = null
+let inFlightCatalogPromise: Promise<UnifiedPropertyItem[]> | null = null
+
+export function invalidatePublishedPropertiesCache(): void {
+  catalogCache = null
+}
+
+function filterValidNonExpired(items: UnifiedPropertyItem[], limit: number): UnifiedPropertyItem[] {
+  const nowMs = Date.now()
+  return items
+    .filter((item) => !item.expires_at || Date.parse(item.expires_at) > nowMs)
+    .slice(0, limit)
+}
+
 export async function fetchAllEligiblePublishedProperties(limit = 500): Promise<UnifiedPropertyItem[]> {
+  if (
+    catalogCache &&
+    catalogCache.expiresAtMs > Date.now() &&
+    catalogCache.fetchedLimit >= limit
+  ) {
+    return filterValidNonExpired(catalogCache.items, limit)
+  }
+
+  if (inFlightCatalogPromise) {
+    const sharedItems = await inFlightCatalogPromise
+    return filterValidNonExpired(sharedItems, limit)
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co'
   const supabaseKey =
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     'placeholder-key'
 
-  const supabase = createPublicSupabaseClient(supabaseUrl, supabaseKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
+  const fetchLimit = Math.max(limit, 500)
+  inFlightCatalogPromise = (async () => {
+    const supabase = createPublicSupabaseClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
 
-  const { data, error } = await supabase
-    .from('properties')
-    .select(`
-      id,
-      owner_id,
-      title,
-      description,
-      category,
-      sub_category,
-      listing_type,
-      price,
-      security_deposit,
-      area_sqft,
-      carpet_area,
-      bedrooms,
-      bathrooms,
-      balconies,
-      floor_number,
-      total_floors,
-      furnishing,
-      parking,
-      building_age,
-      landmark,
-      address,
-      locality,
-      city,
-      state,
-      pincode,
-      amenities,
-      status,
-      verification_stage,
-      expires_at,
-      is_featured,
-      is_demo,
-      show_offers_and_interests,
-      created_at,
-      property_images (
-        image_url,
-        is_primary,
-        display_order
-      )
-    `)
-    .eq('status', 'published')
-    .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: true })
-    .limit(limit)
+    const { data, error } = await supabase
+      .from('properties')
+      .select(`
+        id,
+        owner_id,
+        title,
+        description,
+        category,
+        sub_category,
+        listing_type,
+        price,
+        security_deposit,
+        area_sqft,
+        carpet_area,
+        bedrooms,
+        bathrooms,
+        balconies,
+        floor_number,
+        total_floors,
+        furnishing,
+        parking,
+        building_age,
+        landmark,
+        address,
+        locality,
+        city,
+        state,
+        pincode,
+        amenities,
+        status,
+        verification_stage,
+        expires_at,
+        is_featured,
+        is_demo,
+        show_offers_and_interests,
+        created_at,
+        property_images (
+          image_url,
+          is_primary,
+          display_order
+        )
+      `)
+      .eq('status', 'published')
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .limit(fetchLimit)
 
-  if (error) {
-    throw new Error(`Failed loading published properties: ${error.message}`)
-  }
-
-  return (data || []).map((p: any) => {
-    const mediaRows = Array.isArray(p.property_images) ? p.property_images : []
-    const photos = mediaRows
-      .filter((img: any) => img?.image_url && !isVideoUrl(img.image_url))
-      .sort((a: any, b: any) => (a.display_order ?? 0) - (b.display_order ?? 0))
-    const coverImg = photos.find((img: any) => img.is_primary)?.image_url || photos[0]?.image_url || ''
-
-    return {
-      id: p.id,
-      owner_id: p.owner_id,
-      title: p.title,
-      description: p.description || '',
-      category: p.category,
-      sub_category: p.sub_category || '',
-      listing_type: p.listing_type,
-      price: Number(p.price),
-      security_deposit: p.security_deposit != null ? Number(p.security_deposit) : null,
-      area_sqft: typeof p.area_sqft === 'number' && p.area_sqft > 0 ? p.area_sqft : null,
-      carpet_area: typeof p.carpet_area === 'number' && p.carpet_area > 0 ? p.carpet_area : null,
-      bedrooms: typeof p.bedrooms === 'number' && p.bedrooms > 0 ? p.bedrooms : null,
-      bathrooms: typeof p.bathrooms === 'number' && p.bathrooms > 0 ? p.bathrooms : null,
-      balconies: typeof p.balconies === 'number' ? p.balconies : null,
-      floor_number: typeof p.floor_number === 'number' ? p.floor_number : null,
-      total_floors: typeof p.total_floors === 'number' ? p.total_floors : null,
-      furnishing: p.furnishing || null,
-      parking: p.parking || null,
-      building_age: p.building_age || null,
-      landmark: p.landmark || null,
-      address: p.address || '',
-      city: p.city || '',
-      locality: p.locality || '',
-      state: p.state || '',
-      pincode: p.pincode || '',
-      amenities: normalizeAmenities(p.amenities),
-      status: p.status,
-      verification_stage: p.verification_stage || 'identity_checked',
-      expires_at: p.expires_at || null,
-      is_featured: Boolean(p.is_featured),
-      is_demo: Boolean(p.is_demo),
-      show_offers_and_interests: Boolean(p.show_offers_and_interests),
-      created_at: p.created_at,
-      image_url: coverImg,
+    if (error) {
+      throw new Error(`Failed loading published properties: ${error.message}`)
     }
-  })
+
+    const mapped = (data || []).map((p: any) => {
+      const mediaRows = Array.isArray(p.property_images) ? p.property_images : []
+      const photos = mediaRows
+        .filter((img: any) => img?.image_url && !isVideoUrl(img.image_url))
+        .sort((a: any, b: any) => (a.display_order ?? 0) - (b.display_order ?? 0))
+      const coverImg = photos.find((img: any) => img.is_primary)?.image_url || photos[0]?.image_url || ''
+
+      return {
+        id: p.id,
+        owner_id: p.owner_id,
+        title: p.title,
+        description: p.description || '',
+        category: p.category,
+        sub_category: p.sub_category || '',
+        listing_type: p.listing_type,
+        price: Number(p.price),
+        security_deposit: p.security_deposit != null ? Number(p.security_deposit) : null,
+        area_sqft: typeof p.area_sqft === 'number' && p.area_sqft > 0 ? p.area_sqft : null,
+        carpet_area: typeof p.carpet_area === 'number' && p.carpet_area > 0 ? p.carpet_area : null,
+        bedrooms: typeof p.bedrooms === 'number' && p.bedrooms > 0 ? p.bedrooms : null,
+        bathrooms: typeof p.bathrooms === 'number' && p.bathrooms > 0 ? p.bathrooms : null,
+        balconies: typeof p.balconies === 'number' ? p.balconies : null,
+        floor_number: typeof p.floor_number === 'number' ? p.floor_number : null,
+        total_floors: typeof p.total_floors === 'number' ? p.total_floors : null,
+        furnishing: p.furnishing || null,
+        parking: p.parking || null,
+        building_age: p.building_age || null,
+        landmark: p.landmark || null,
+        address: p.address || '',
+        city: p.city || '',
+        locality: p.locality || '',
+        state: p.state || '',
+        pincode: p.pincode || '',
+        amenities: normalizeAmenities(p.amenities),
+        status: p.status,
+        verification_stage: p.verification_stage || 'identity_checked',
+        expires_at: p.expires_at || null,
+        is_featured: Boolean(p.is_featured),
+        is_demo: Boolean(p.is_demo),
+        show_offers_and_interests: Boolean(p.show_offers_and_interests),
+        created_at: p.created_at,
+        image_url: coverImg,
+      }
+    })
+
+    catalogCache = {
+      items: mapped,
+      expiresAtMs: Date.now() + 20_000,
+      fetchedLimit: fetchLimit,
+    }
+    return mapped
+  })()
+
+  try {
+    const freshItems = await inFlightCatalogPromise
+    return filterValidNonExpired(freshItems, limit)
+  } finally {
+    inFlightCatalogPromise = null
+  }
 }
 
 export function evaluateAndClassifyMatches(

@@ -3,6 +3,7 @@ import { revalidateTag } from 'next/cache'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { requireAuth } from '@/lib/security/authGuard.ts'
 import { fetchAdminProfilesList } from '@/lib/security/profileAccess.ts'
+import { invalidatePublishedPropertiesCache } from '@/lib/search/propertySearchService.ts'
 
 export async function GET() {
   try {
@@ -172,6 +173,7 @@ export async function PATCH(request: NextRequest) {
       }),
     ])
 
+    invalidatePublishedPropertiesCache()
     revalidateTag('published-properties', 'max')
 
     return NextResponse.json({
@@ -223,6 +225,7 @@ export async function DELETE(request: NextRequest) {
       metadata: { title: prop.title, owner_id: prop.owner_id },
     })
 
+    invalidatePublishedPropertiesCache()
     revalidateTag('published-properties', 'max')
 
     return NextResponse.json({ success: true, deletedId: propertyId })

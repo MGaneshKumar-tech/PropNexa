@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
 import {
@@ -8,6 +8,22 @@ import {
   type AssistantUserContext,
 } from '@/lib/assistant/assistantService.ts'
 import type { ExtractedPropertyRequirement } from '@/lib/search/nlRequirementExtractor.ts'
+
+let assistantTablesMissingUntilMs = 0
+
+function isMissingTableError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false
+  const msg = err.message || ''
+  return err.code === 'PGRST205' || err.code === '42P01' || /Could not find the table/i.test(msg)
+}
+
+function shouldSkipAssistantPersistence(): boolean {
+  return Date.now() < assistantTablesMissingUntilMs
+}
+
+function markAssistantTablesMissing(): void {
+  assistantTablesMissingUntilMs = Date.now() + 60_000
+}
 
 async function resolveOptionalUser(): Promise<{
   ctx: AssistantUserContext
@@ -53,11 +69,11 @@ async function resolveOptionalUser(): Promise<{
 export async function GET() {
   try {
     const { ctx, supabase } = await resolveOptionalUser()
-    if (!ctx.userId || !supabase) {
+    if (!ctx.userId || !supabase || shouldSkipAssistantPersistence()) {
       return NextResponse.json({
         success: true,
-        authenticated: false,
-        role: 'guest',
+        authenticated: Boolean(ctx.userId),
+        role: ctx.role,
         conversationId: null,
         searchContext: null,
         messages: [],
@@ -71,6 +87,10 @@ export async function GET() {
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle()
+
+    if (isMissingTableError(convErr)) {
+      markAssistantTablesMissing()
+    }
 
     if (convErr || !conv) {
       return NextResponse.json({
@@ -134,28 +154,33 @@ export async function POST(request: NextRequest) {
 
     let activeConvId: string | null = null
     let effectiveSearchContext: ExtractedPropertyRequirement | null = clientContext
+    let tablesUnavailable = shouldSkipAssistantPersistence()
 
-    if (ctx.userId && supabase) {
+    if (ctx.userId && supabase && !tablesUnavailable) {
       if (conversationIdInput) {
-        const { data: ownedConv } = await supabase
+        const { data: ownedConv, error: ownedErr } = await supabase
           .from('assistant_conversations')
           .select('id, search_context')
           .eq('id', conversationIdInput)
           .eq('user_id', ctx.userId)
           .maybeSingle()
 
-        if (!ownedConv) {
+        if (isMissingTableError(ownedErr)) {
+          tablesUnavailable = true
+          markAssistantTablesMissing()
+        } else if (!ownedConv) {
           return NextResponse.json(
             { error: 'Forbidden: Conversation not found or belongs to another user.' },
             { status: 403 }
           )
-        }
-        activeConvId = ownedConv.id
-        if (!effectiveSearchContext && ownedConv.search_context && Object.keys(ownedConv.search_context).length > 0) {
-          effectiveSearchContext = ownedConv.search_context as ExtractedPropertyRequirement
+        } else {
+          activeConvId = ownedConv.id
+          if (!effectiveSearchContext && ownedConv.search_context && Object.keys(ownedConv.search_context).length > 0) {
+            effectiveSearchContext = ownedConv.search_context as ExtractedPropertyRequirement
+          }
         }
       } else {
-        const { data: latestConv } = await supabase
+        const { data: latestConv, error: latestErr } = await supabase
           .from('assistant_conversations')
           .select('id, search_context')
           .eq('user_id', ctx.userId)
@@ -163,7 +188,10 @@ export async function POST(request: NextRequest) {
           .limit(1)
           .maybeSingle()
 
-        if (latestConv) {
+        if (isMissingTableError(latestErr)) {
+          tablesUnavailable = true
+          markAssistantTablesMissing()
+        } else if (latestConv) {
           activeConvId = latestConv.id
           if (!effectiveSearchContext && latestConv.search_context && Object.keys(latestConv.search_context).length > 0) {
             effectiveSearchContext = latestConv.search_context as ExtractedPropertyRequirement
@@ -180,11 +208,11 @@ export async function POST(request: NextRequest) {
       adminClient
     )
 
-    // Persist authenticated user's assistant turn cleanly (never fails request if Migration 09 pending)
-    if (ctx.userId && supabase) {
+    // Persist authenticated user's assistant turn cleanly (skip immediately if Migration 09 pending; non-blocking message log via after())
+    if (ctx.userId && supabase && !tablesUnavailable) {
       try {
         if (!activeConvId) {
-          const { data: createdConv } = await supabase
+          const { data: createdConv, error: createErr } = await supabase
             .from('assistant_conversations')
             .insert({
               user_id: ctx.userId,
@@ -194,41 +222,56 @@ export async function POST(request: NextRequest) {
             })
             .select('id')
             .single()
-          activeConvId = createdConv?.id || null
-        } else {
-          await supabase
-            .from('assistant_conversations')
-            .update({
-              search_context: result.nextSearchContext || {},
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', activeConvId)
-            .eq('user_id', ctx.userId)
+
+          if (isMissingTableError(createErr)) {
+            markAssistantTablesMissing()
+          } else {
+            activeConvId = createdConv?.id || null
+          }
         }
 
-        if (activeConvId) {
-          await supabase.from('assistant_messages').insert([
-            {
-              conversation_id: activeConvId,
-              user_id: ctx.userId,
-              sender: 'user',
-              content: message,
-              matched_properties: [],
-              metadata: {},
-            },
-            {
-              conversation_id: activeConvId,
-              user_id: ctx.userId,
-              sender: 'assistant',
-              content: result.reply,
-              matched_properties: [...result.properties, ...result.alternatives],
-              metadata: {
-                sourceCategory: result.sourceCategory,
-                intent: result.intent,
-                hasAlternatives: result.alternatives.length > 0,
-              },
-            },
-          ])
+        const convIdToPersist = activeConvId
+        const userIdToPersist = ctx.userId
+        const supabaseForAfter = supabase
+        if (convIdToPersist) {
+          after(async () => {
+            try {
+              await Promise.all([
+                supabaseForAfter
+                  .from('assistant_conversations')
+                  .update({
+                    search_context: result.nextSearchContext || {},
+                    updated_at: new Date().toISOString(),
+                  })
+                  .eq('id', convIdToPersist)
+                  .eq('user_id', userIdToPersist),
+                supabaseForAfter.from('assistant_messages').insert([
+                  {
+                    conversation_id: convIdToPersist,
+                    user_id: userIdToPersist,
+                    sender: 'user',
+                    content: message,
+                    matched_properties: [],
+                    metadata: {},
+                  },
+                  {
+                    conversation_id: convIdToPersist,
+                    user_id: userIdToPersist,
+                    sender: 'assistant',
+                    content: result.reply,
+                    matched_properties: [...result.properties, ...result.alternatives],
+                    metadata: {
+                      sourceCategory: result.sourceCategory,
+                      intent: result.intent,
+                      hasAlternatives: result.alternatives.length > 0,
+                    },
+                  },
+                ]),
+              ])
+            } catch {
+              // Non-blocking background persistence
+            }
+          })
         }
       } catch {
         // Non-blocking persistence fallback

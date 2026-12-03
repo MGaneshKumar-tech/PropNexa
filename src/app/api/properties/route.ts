@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { revalidateTag } from 'next/cache'
+import { revalidateTag, unstable_cache } from 'next/cache'
 import { createClient as createPublicSupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { requireAuth } from '@/lib/security/authGuard.ts'
 import { propertySchema } from '@/lib/validation/schemas.ts'
 import { findPotentialDuplicates, PropertyListing } from '@/lib/algorithms/similarityDetection.ts'
 import { extractStoragePathFromPublicUrl, isVideoUrl } from '@/lib/supabase/storage'
+import { invalidatePublishedPropertiesCache } from '@/lib/search/propertySearchService.ts'
 
 interface PublicPropertySearchParams {
   city: string
@@ -25,7 +26,7 @@ interface PublicPropertySearchParams {
   limit: number
 }
 
-async function queryPublishedProperties(filters: PublicPropertySearchParams) {
+async function runPublishedPropertiesQuery(filters: PublicPropertySearchParams, expiresThresholdIso: string) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co'
     const supabaseKey =
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
@@ -69,7 +70,7 @@ async function queryPublishedProperties(filters: PublicPropertySearchParams) {
         )
       `, { count: 'exact' })
       .eq('status', 'published')
-      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+      .or(`expires_at.is.null,expires_at.gt.${expiresThresholdIso}`)
 
     if (filters.city) {
       query = query.ilike('city', `%${filters.city}%`)
@@ -153,6 +154,16 @@ async function queryPublishedProperties(filters: PublicPropertySearchParams) {
     }
 }
 
+const getCachedPublishedProperties = unstable_cache(
+  async (filters: PublicPropertySearchParams, expiresBucketIso: string) =>
+    runPublishedPropertiesQuery(filters, expiresBucketIso),
+  ['published-properties-search'],
+  {
+    tags: ['published-properties'],
+    revalidate: 20,
+  }
+)
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
@@ -175,7 +186,9 @@ export async function GET(request: NextRequest) {
       limit: Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '12', 10))),
     }
 
-    const result = await queryPublishedProperties(filters)
+    const bucketMs = Math.floor(Date.now() / 60000) * 60000
+    const expiresBucketIso = new Date(bucketMs).toISOString()
+    const result = await getCachedPublishedProperties(filters, expiresBucketIso)
 
     return NextResponse.json(
       {
@@ -361,6 +374,7 @@ export async function POST(request: NextRequest) {
       })
     }
 
+    invalidatePublishedPropertiesCache()
     revalidateTag('published-properties', 'max')
 
     return NextResponse.json({
@@ -547,6 +561,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: msg }, { status: 500 })
     }
 
+    invalidatePublishedPropertiesCache()
     revalidateTag('published-properties', 'max')
 
     return NextResponse.json({ success: true, property: updatedProperty })
@@ -634,6 +649,7 @@ export async function DELETE(request: NextRequest) {
       metadata: { title: existing.title, deleted_by_role: userRole },
     })
 
+    invalidatePublishedPropertiesCache()
     revalidateTag('published-properties', 'max')
 
     return NextResponse.json({ success: true, deletedId: propertyId, message: 'Property listing deleted successfully.' })
