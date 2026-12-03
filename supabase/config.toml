@@ -1,0 +1,5 @@
+project_id = "imqfxmxtietgxjurrxbc"
+
+[auth]
+site_url = "https://propnexa-neon.vercel.app"
+additional_redirect_urls = ["https://propnexa-neon.vercel.app/auth/callback", "https://propnexa-neon.vercel.app/**", "http://localhost:3000/auth/callback"]
