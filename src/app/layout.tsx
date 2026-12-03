@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { BrandedIntro } from "@/components/ui/BrandedIntro";
+import { PropNexaAssistant } from "@/components/ui/PropNexaAssistant";
 
 // Offline-first system font variables
 const geistSans = { variable: "font-sans" };
@@ -73,6 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div id="app-content" className="flex-1 flex flex-col min-h-full">
           {children}
         </div>
+        <PropNexaAssistant />
       </body>
     </html>
   );

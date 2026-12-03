@@ -44,8 +44,8 @@ import { isVideoUrl } from '@/lib/supabase/storage'
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
 import type { User } from '@supabase/supabase-js'
 
-const PropertyChatModal = dynamic(
-  () => import('@/components/ui/PropertyChatModal').then((m) => m.PropertyChatModal),
+const InquiryModal = dynamic(
+  () => import('@/components/ui/InquiryModal').then((m) => m.InquiryModal),
   { ssr: false }
 )
 
@@ -1106,14 +1106,14 @@ export default function PropertyDetailPage() {
                     <DollarSign className="w-4 h-4" /> Make an Offer / Counteroffer
                   </Button>
 
-                  {/* Chat with Owner Button */}
+                  {/* Formal Inquiry Button */}
                   <Button
                     onClick={() => setIsInquiryOpen(true)}
                     variant="outline"
                     size="md"
                     className="w-full font-bold gap-2 border-[#10B981]/50 text-[#0F2D4A] hover:bg-[#10B981]/10 shadow-xs"
                   >
-                    <MessageSquare className="w-4 h-4 text-[#10B981]" /> Chat with Owner
+                    <MessageSquare className="w-4 h-4 text-[#10B981]" /> Send Formal Inquiry
                   </Button>
 
                   {/* Report Listing Link */}
@@ -1512,20 +1512,14 @@ export default function PropertyDetailPage() {
           </div>
         )}
 
-        {/* PROPERTY-SPECIFIC PRIVATE CHAT MODAL */}
+        {/* FORMAL INQUIRY MODAL */}
         {isInquiryOpen && (
-          <PropertyChatModal
+          <InquiryModal
             isOpen={isInquiryOpen}
             onClose={() => setIsInquiryOpen(false)}
             propertyId={property.id}
             propertyTitle={property.title}
-            propertyPrice={property.price}
-            propertyLocation={`${property.locality ? property.locality + ', ' : ''}${property.city}`}
-            propertyImage={property.images[0]}
-            propertyListingType={property.listing_type}
-            ownerId={property.owner_id || ''}
             ownerName={property.owner_name}
-            currentUserId={currentUser?.id}
           />
         )}
 

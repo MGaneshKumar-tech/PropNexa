@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useState, useEffect, Suspense } from 'react'
-import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
@@ -37,11 +36,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { createClient } from '@/lib/supabase/client'
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
 import { usePortalSession } from '@/components/providers/PortalSessionProvider'
-
-const ConversationsInbox = dynamic(
-  () => import('@/components/ui/ConversationsInbox').then((m) => m.ConversationsInbox),
-  { ssr: false, loading: () => <div className="p-8 text-center text-sm text-gray-500">Loading conversations...</div> }
-)
 
 export interface OwnerPropertyItem {
   id: string
@@ -620,7 +614,7 @@ function OwnerDashboardContent() {
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <MessageSquare className="w-4 h-4" /> Customer Inquiries & Messages ({inquiriesList.length})
+            <MessageSquare className="w-4 h-4" /> Customer Inquiries ({inquiriesList.length})
           </button>
         </div>
 
@@ -1271,14 +1265,9 @@ function OwnerDashboardContent() {
           </div>
         )}
 
-        {/* TAB 6: MESSAGES & CUSTOMER INQUIRIES */}
+        {/* TAB 6: CUSTOMER INQUIRIES */}
         {activeTab === 'inquiries' && (
           <div className="space-y-6">
-            <ConversationsInbox
-              currentUserId={currentUserId || ''}
-              userRole="owner"
-            />
-
             <Card>
               <CardHeader>
                 <CardTitle className="text-base text-[#0F2D4A]">Received Customer Inquiries ({inquiriesList.length})</CardTitle>

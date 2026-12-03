@@ -3,7 +3,6 @@ import { X, Send, MessageSquare, CheckCircle2, Loader2, AlertCircle } from 'luci
 import { Button } from './Button'
 import { Input } from './Input'
 import { Badge } from './Badge'
-import { createClient } from '@/lib/supabase/client'
 
 interface InquiryModalProps {
   isOpen: boolean
@@ -11,10 +10,9 @@ interface InquiryModalProps {
   propertyTitle: string
   ownerName: string
   propertyId?: string
-  ownerId?: string
 }
 
-export function InquiryModal({ isOpen, onClose, propertyTitle, ownerName, propertyId, ownerId }: InquiryModalProps) {
+export function InquiryModal({ isOpen, onClose, propertyTitle, ownerName, propertyId }: InquiryModalProps) {
   const [sent, setSent] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -34,44 +32,37 @@ export function InquiryModal({ isOpen, onClose, propertyTitle, ownerName, proper
     setIsSubmitting(true)
 
     try {
-      const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
+      if (!propertyId || propertyId.length !== 36) {
+        throw new Error('Invalid property record for inquiry.')
+      }
 
-      // If user is logged in and valid propertyId exists, insert into database
-      if (user && propertyId && propertyId.length === 36) {
-        const recipient = ownerId || user.id
-        const fullMessage = formData.preferredDate 
-          ? `${formData.message} (Requested Visit Date: ${formData.preferredDate})`
-          : formData.message
+      const fullMessage = formData.preferredDate
+        ? `${formData.message.trim()} (Preferred Visit Date: ${formData.preferredDate}; Contact: ${formData.name.trim()} / ${formData.email.trim()})`
+        : `${formData.message.trim()} (Contact: ${formData.name.trim()} / ${formData.email.trim()})`
 
-        const { error: inqErr } = await supabase.from('inquiries').insert({
+      const res = await fetch('/api/inquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           property_id: propertyId,
-          sender_id: user.id,
-          recipient_id: recipient,
           message: fullMessage,
           contact_phone: formData.phone.trim(),
-          status: 'unread',
-        })
+        }),
+      })
 
-        if (inqErr) throw inqErr
-
-        // Notify recipient
-        if (ownerId && ownerId !== user.id) {
-          await supabase.from('notifications').insert({
-            user_id: ownerId,
-            title: 'New Property Inquiry',
-            message: `${formData.name || 'An applicant'} sent an inquiry regarding "${propertyTitle}".`,
-            link: `/property/${propertyId}`,
-            type: 'inquiry',
-          })
-        }
+      const data = await res.json().catch(() => ({}))
+      if (res.status === 401) {
+        throw new Error('Please sign in with your Customer account to send an inquiry to the owner.')
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to submit inquiry.')
       }
 
       setSent(true)
       setTimeout(() => {
         setSent(false)
         onClose()
-      }, 2500)
+      }, 2200)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to send inquiry'
       setErrorMessage(msg)
@@ -154,8 +145,16 @@ export function InquiryModal({ isOpen, onClose, propertyTitle, ownerName, proper
               ></textarea>
             </div>
 
-            <Button type="submit" variant="primary" className="w-full font-bold gap-2">
-              <Send className="w-4 h-4" /> Send Direct Inquiry
+            {errorMessage && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <Button type="submit" variant="primary" disabled={isSubmitting} className="w-full font-bold gap-2">
+              {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              {isSubmitting ? 'Submitting Inquiry...' : 'Send Direct Inquiry'}
             </Button>
           </form>
         ) : (

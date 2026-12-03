@@ -52,11 +52,6 @@ const FindIdealPropertyWizard = dynamic(
   { ssr: false, loading: () => <div className="p-8 text-center text-sm text-gray-500">Loading matching wizard...</div> }
 )
 
-const ConversationsInbox = dynamic(
-  () => import('@/components/ui/ConversationsInbox').then((m) => m.ConversationsInbox),
-  { ssr: false, loading: () => <div className="p-8 text-center text-sm text-gray-500">Loading conversations...</div> }
-)
-
 export interface CustomerRequirementItem {
   id: string
   title: string
@@ -794,7 +789,7 @@ function CustomerDashboardContent() {
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <MessageSquare className="w-4 h-4" /> My Inquiries & Messages ({inquiriesList.length})
+            <MessageSquare className="w-4 h-4" /> My Inquiries ({inquiriesList.length})
           </button>
         </div>
 
@@ -1411,26 +1406,9 @@ function CustomerDashboardContent() {
           </Card>
         )}
 
-        {/* TAB 6: MESSAGES & MY INQUIRIES */}
+        {/* TAB 6: MY INQUIRIES */}
         {activeTab === 'inquiries' && (
           <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base text-[#0F2D4A] flex items-center gap-2">
-                  <MessageSquare className="w-5 h-5 text-[#10B981]" /> Direct Conversations & Messages
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Property-specific private messaging threads with property owners
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ConversationsInbox
-                  currentUserId={currentUserId || ''}
-                  userRole="customer"
-                />
-              </CardContent>
-            </Card>
-
             <Card>
               <CardHeader>
                 <CardTitle className="text-base text-[#0F2D4A]">My Submitted Inquiries ({inquiriesList.length})</CardTitle>

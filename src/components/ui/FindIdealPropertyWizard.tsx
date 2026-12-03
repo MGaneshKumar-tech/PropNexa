@@ -33,8 +33,12 @@ import {
 import { Button, buttonVariants } from './Button'
 import { Badge } from './Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './Card'
-import { PropertyChatModal } from './PropertyChatModal'
+import { InquiryModal } from './InquiryModal'
 import { createClient } from '@/lib/supabase/client'
+import {
+  extractRequirementsFromQuery,
+  type ExtractedPropertyRequirement,
+} from '@/lib/search/nlRequirementExtractor'
 
 export interface FindIdealPropertyWizardProps {
   onRequirementSaved?: () => void
@@ -55,90 +59,98 @@ export function FindIdealPropertyWizard({
   const [stepValidationMsg, setStepValidationMsg] = useState<string | null>(null)
   const [savedReqSuccess, setSavedReqSuccess] = useState(false)
 
-  // Active chat modal state
-  const [activeChatProperty, setActiveChatProperty] = useState<any | null>(null)
+  // Inquiry modal state & tiered search results
+  const [inquiryProperty, setInquiryProperty] = useState<any | null>(null)
   const [nlPrompt, setNlPrompt] = useState('')
   const [nlParsedNote, setNlParsedNote] = useState<string | null>(null)
+  const [extractedInfo, setExtractedInfo] = useState<ExtractedPropertyRequirement | null>(null)
+  const [hasExactMatch, setHasExactMatch] = useState(true)
+  const [noExactMatchMessage, setNoExactMatchMessage] = useState<string | null>(null)
+  const [strongMatches, setStrongMatches] = useState<any[]>([])
+  const [relatedAlternatives, setRelatedAlternatives] = useState<any[]>([])
+
+  const runNaturalLanguageSearch = async (rawQuery: string) => {
+    const trimmed = rawQuery.trim()
+    if (!trimmed) return
+    setIsSearching(true)
+    setSearchError(null)
+    try {
+      const res = await fetch('/api/recommendations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ natural_query: trimmed }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to search properties for your request')
+      }
+      setExtractedInfo(data.extractedRequirements || null)
+      setHasExactMatch(Boolean(data.hasExactMatch))
+      setNoExactMatchMessage(data.noExactMatchMessage || null)
+      setResults(data.exactMatches || [])
+      setStrongMatches(data.strongMatches || [])
+      setRelatedAlternatives(data.relatedAlternatives || [])
+      setHasSearched(true)
+    } catch (err: unknown) {
+      setSearchError(err instanceof Error ? err.message : 'Error executing intelligent property search')
+    } finally {
+      setIsSearching(false)
+    }
+  }
 
   const handleParseNaturalRequirement = (runImmediately: boolean = false) => {
     const raw = nlPrompt.trim()
     if (!raw) return
 
-    const lower = raw.toLowerCase()
-    const updates: Partial<typeof formData> = {}
+    const extracted = extractRequirementsFromQuery(raw)
+    setExtractedInfo(extracted)
 
-    if (/\b(buy|purchase|sale)\b/.test(lower)) updates.transaction_type = 'buy'
-    else if (/\blease\b/.test(lower)) updates.transaction_type = 'lease'
-    else if (/\brent\b/.test(lower)) updates.transaction_type = 'rent'
+    const summaryParts: string[] = []
+    if (extracted.property_type) summaryParts.push(extracted.property_type)
+    else if (extracted.category) summaryParts.push(extracted.category)
+    if (extracted.transaction_type) summaryParts.push(`For ${extracted.transaction_type}`)
+    if (extracted.city) summaryParts.push(extracted.locality ? `${extracted.locality}, ${extracted.city}` : extracted.city)
+    if (extracted.max_budget !== undefined) summaryParts.push(`≤ ₹${extracted.max_budget.toLocaleString('en-IN')}`)
+    if (extracted.bedrooms) summaryParts.push(`${extracted.bedrooms} BHK`)
+    if (extracted.amenities.length > 0) summaryParts.push(extracted.amenities.join(', '))
+    if (extracted.intended_use) summaryParts.push(`Use: ${extracted.intended_use}`)
 
-    if (/\b(commercial|office|shop|warehouse)\b/.test(lower)) {
-      updates.category = 'commercial'
-      updates.sub_category = lower.includes('shop')
-        ? 'Shop'
-        : lower.includes('warehouse')
-        ? 'Warehouse'
-        : 'Office'
-    } else if (/\b(land|plot|acre)\b/.test(lower)) {
-      updates.category = 'land'
-      updates.sub_category = 'Residential Land'
-    } else {
-      updates.category = 'residential'
-      updates.sub_category = lower.includes('villa')
-        ? 'Villa'
-        : lower.includes('house')
-        ? 'Independent House'
-        : 'Apartment'
-    }
-
-    const bedMatch = lower.match(/(\d+)\s*(?:-\s*)?(?:bedroom|bedrooms|bhk|bed)\b/)
-    if (bedMatch?.[1]) {
-      updates.bedrooms = bedMatch[1]
-    }
-
-    // Parse budget like "within 25000", "25k", "50 lakhs", "1.2 cr"
-    const crMatch = lower.match(/(\d+(?:\.\d+)?)\s*(?:cr|crore|crores)\b/)
-    const lakhMatch = lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lacs|lakh|lakhs)\b/)
-    const kMatch = lower.match(/(\d+(?:\.\d+)?)\s*k\b/)
-    const numMatch = lower.match(/(?:under|below|within|budget|max|rs\.?|₹)\s*([0-9][0-9,]{2,})/)
-
-    if (crMatch?.[1]) {
-      updates.max_budget = String(Math.round(parseFloat(crMatch[1]) * 10000000))
-    } else if (lakhMatch?.[1]) {
-      updates.max_budget = String(Math.round(parseFloat(lakhMatch[1]) * 100000))
-    } else if (kMatch?.[1]) {
-      updates.max_budget = String(Math.round(parseFloat(kMatch[1]) * 1000))
-    } else if (numMatch?.[1]) {
-      updates.max_budget = numMatch[1].replace(/,/g, '')
-    }
-
-    // Extract city name after "in <City>"
-    const cityMatch = raw.match(/\bin\s+([A-Za-z][A-Za-z\s]{2,25}?)(?=\s+(?:within|under|below|with|near|for|budget|$)|[,.])/i)
-    if (cityMatch?.[1]) {
-      updates.city = cityMatch[1].trim()
-    }
-
-    // Extract requested amenities
-    const parsedAmenities: string[] = []
-    if (lower.includes('parking')) parsedAmenities.push('Covered Car Parking')
-    if (lower.includes('power') || lower.includes('backup')) parsedAmenities.push('Power Backup')
-    if (lower.includes('security') || lower.includes('guard')) parsedAmenities.push('Security Guard')
-    if (lower.includes('cctv')) parsedAmenities.push('CCTV Surveillance')
-    if (lower.includes('lift') || lower.includes('elevator')) parsedAmenities.push('Elevator / Lift')
-    if (lower.includes('gym')) parsedAmenities.push('Gym / Fitness Room')
-    if (lower.includes('pool')) parsedAmenities.push('Swimming Pool')
-    if (lower.includes('water')) parsedAmenities.push('24/7 Water Supply')
-    if (lower.includes('gated')) parsedAmenities.push('Gated Community')
-    if (parsedAmenities.length > 0) updates.amenities = parsedAmenities
-
-    const nextState = { ...formData, ...updates }
-    setFormData(nextState)
     setNlParsedNote(
-      `Extracted: ${nextState.transaction_type.toUpperCase()} • ${nextState.category} • ${nextState.bedrooms} BHK • ${nextState.city} • Budget ≤ ₹${Number(nextState.max_budget).toLocaleString('en-IN')}`
+      summaryParts.length > 0
+        ? `Understood: ${summaryParts.join(' • ')}${extracted.missingHints.length ? ` (Optional missing: ${extracted.missingHints.join(', ')})` : ''}`
+        : 'Searching available published properties matching your keywords.'
     )
 
     if (runImmediately) {
-      handleFindProperties(undefined, false, nextState)
+      runNaturalLanguageSearch(raw)
+      return
     }
+
+    // Populate clean wizard form fields ONLY from what user asked (do not carry stale constraints)
+    const txType: 'buy' | 'rent' | 'lease' =
+      extracted.transaction_type === 'sale' ? 'buy' : extracted.transaction_type || 'rent'
+    setFormData((prev) => ({
+      ...prev,
+      transaction_type: txType,
+      category:
+        extracted.category === 'commercial' || extracted.category === 'land' ? extracted.category : 'residential',
+      sub_category: extracted.property_type || (extracted.category === 'commercial' ? 'Office' : extracted.category === 'land' ? 'Residential Land' : 'Apartment'),
+      city: extracted.city || '',
+      locality: extracted.locality || '',
+      min_budget: extracted.min_budget ? String(extracted.min_budget) : '',
+      max_budget: extracted.max_budget ? String(extracted.max_budget) : prev.max_budget,
+      bedrooms: extracted.bedrooms ? String(extracted.bedrooms) : '',
+      bathrooms: extracted.bathrooms ? String(extracted.bathrooms) : '',
+      min_area_sqft: extracted.min_area_sqft ? String(extracted.min_area_sqft) : '',
+      furnishing: extracted.furnishing || 'any',
+      parking: extracted.parking_required ? 'car' : 'any',
+      amenities: extracted.amenities,
+      mandatory_location: Boolean(extracted.city),
+      mandatory_budget: extracted.max_budget !== undefined,
+      mandatory_bedrooms: Boolean(extracted.bedrooms),
+      mandatory_property_type: Boolean(extracted.property_type),
+      mandatory_amenities: extracted.amenities.length > 0,
+    }))
   }
 
   // Feedback state per property
@@ -310,7 +322,12 @@ export function FindIdealPropertyWizard({
         throw new Error(data.error || 'Failed to calculate matching properties')
       }
 
-      setResults(data.recommendations || [])
+      setExtractedInfo(data.extractedRequirements || null)
+      setHasExactMatch(Boolean(data.hasExactMatch))
+      setNoExactMatchMessage(data.noExactMatchMessage || null)
+      setResults(data.exactMatches || data.recommendations || [])
+      setStrongMatches(data.strongMatches || [])
+      setRelatedAlternatives(data.relatedAlternatives || [])
       setHasSearched(true)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error executing matching engine'
@@ -1069,23 +1086,36 @@ export function FindIdealPropertyWizard({
           /* ==================================================== */
           <div className="space-y-6">
             
-            {/* Top Bar: Search Summary & Edit Preferences */}
+            {/* Top Bar: Search Summary, Extracted Criteria & Edit Preferences */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-slate-50 rounded-2xl border border-slate-200">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant="mint" className="font-bold">
-                    Found {results.length} Matching {results.length === 1 ? 'Property' : 'Properties'}
+                  <Badge variant={hasExactMatch ? 'mint' : 'warning'} className="font-bold">
+                    {results.length} Exact • {strongMatches.length} Strong • {relatedAlternatives.length} Alternatives
                   </Badge>
                   <span className="text-xs font-semibold text-gray-600">
-                    {formData.category.toUpperCase()} • {formData.sub_category} • {formData.city} • Max ₹{Number(formData.max_budget).toLocaleString('en-IN')}
+                    {[
+                      extractedInfo?.property_type || extractedInfo?.category || formData.sub_category,
+                      extractedInfo?.transaction_type || formData.transaction_type,
+                      extractedInfo?.city || formData.city,
+                      extractedInfo?.max_budget
+                        ? `≤ ₹${Number(extractedInfo.max_budget).toLocaleString('en-IN')}`
+                        : null,
+                      extractedInfo?.bedrooms ? `${extractedInfo.bedrooms} BHK` : null,
+                      extractedInfo?.intended_use ? `Use: ${extractedInfo.intended_use}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
                   </span>
                 </div>
-                <p className="text-xs text-gray-500">
-                  Ranked by Weighted Sum Model (WSM) matching percentage across real database records.
-                </p>
+                {extractedInfo?.missingHints && extractedInfo.missingHints.length > 0 && (
+                  <p className="text-[11px] text-amber-700 font-medium">
+                    Optional refinement: add {extractedInfo.missingHints.join(', ')} to narrow results further.
+                  </p>
+                )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Button
                   variant="outline"
                   size="sm"
@@ -1095,9 +1125,9 @@ export function FindIdealPropertyWizard({
                   }}
                   className="font-bold text-xs"
                 >
-                  Edit Search Preferences
+                  Modify Requirements
                 </Button>
-                
+
                 <Button
                   variant="primary"
                   size="sm"
@@ -1106,207 +1136,235 @@ export function FindIdealPropertyWizard({
                   className="font-bold text-xs gap-1"
                 >
                   {savedReqSuccess ? <Check className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5 text-[#10B981]" />}
-                  {savedReqSuccess ? 'Saved to Profile' : 'Save as Active Requirement'}
+                  {savedReqSuccess ? 'Saved to Profile' : 'Save Requirement'}
                 </Button>
               </div>
             </div>
 
-            {/* RESULTS LIST */}
-            {results.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {results.map((rec) => {
-                  const prop = rec.property
-                  const score = Math.round(rec.score || rec.overallScore || 0)
-                  const criteria = rec.criteriaScores || rec.attributeScores || {}
-                  const feedback = feedbackState[prop.id]
-
-                  return (
-                    <Card key={prop.id} className="border-gray-200 shadow-xs flex flex-col justify-between overflow-hidden group hover:border-[#10B981] transition-all">
-                      <div>
-                        {/* Image & Match Score Badge */}
-                        <div className="relative h-48 bg-slate-100 overflow-hidden">
-                          {prop.image_url ? (
-                            <img
-                              src={prop.image_url}
-                              alt={prop.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 bg-slate-100">
-                              <Building2 className="w-10 h-10 mb-1" />
-                              <span className="text-[11px] font-semibold">No Photo Uploaded</span>
-                            </div>
-                          )}
-                          <div className="absolute top-3 left-3 bg-[#0F2D4A]/90 backdrop-blur-md text-white px-3 py-1 rounded-full text-xs font-black flex items-center gap-1.5 shadow-sm">
-                            <Sparkles className="w-3.5 h-3.5 text-[#10B981]" />
-                            {score}% Match
-                          </div>
-                          <div className="absolute top-3 right-3 bg-white/95 px-2.5 py-1 rounded-full text-xs font-extrabold text-[#0F2D4A] shadow-xs">
-                            ₹ {prop.price.toLocaleString('en-IN')}
-                            {prop.listing_type === 'rent' && <span className="text-[10px] text-gray-500 font-normal"> / mo</span>}
-                            {prop.listing_type === 'lease' && <span className="text-[10px] text-gray-500 font-normal"> / yr</span>}
-                          </div>
-                        </div>
-
-                        {/* Property Body */}
-                        <CardHeader className="p-4 space-y-1">
-                          <div className="flex items-center gap-1.5 text-[10px] text-gray-400 font-bold uppercase tracking-wider">
-                            <span>{prop.category}</span> • <span>{prop.sub_category || 'Apartment'}</span>
-                          </div>
-                          <CardTitle className="text-base font-extrabold text-[#0F2D4A] line-clamp-1">
-                            {prop.title}
-                          </CardTitle>
-                          <p className="text-xs text-gray-500 flex items-center gap-1 line-clamp-1">
-                            <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                            {prop.locality ? `${prop.locality}, ` : ''}{prop.city}
-                          </p>
-                        </CardHeader>
-
-                        {/* WSM Match Explanation Breakdown */}
-                        <CardContent className="px-4 pb-2 space-y-2 text-xs">
-                          <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 space-y-1 text-[11px]">
-                            <div className="font-bold text-[#0F2D4A] flex items-center gap-1">
-                              <Info className="w-3.5 h-3.5 text-[#10B981]" /> Why this matches:
-                            </div>
-                            <p className="text-gray-600">{rec.explanation || 'Matches your required location and budget profile.'}</p>
-                            
-                            <div className="grid grid-cols-2 gap-1 pt-1 font-medium text-[10px]">
-                              <span className={criteria.location >= 65 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
-                                Location: {criteria.location >= 65 ? 'Matched ✓' : 'Partial'}
-                              </span>
-                              <span className={criteria.budget >= 70 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
-                                Budget: {criteria.budget >= 70 ? 'Matched ✓' : 'Partial'}
-                              </span>
-                              <span
-                                className={
-                                  prop.bedrooms == null
-                                    ? 'text-slate-500'
-                                    : criteria.bedrooms >= 70
-                                    ? 'text-emerald-700 font-bold'
-                                    : 'text-gray-500'
-                                }
-                              >
-                                Bedrooms:{' '}
-                                {prop.bedrooms == null
-                                  ? 'Not specified'
-                                  : criteria.bedrooms >= 70
-                                  ? 'Matched ✓'
-                                  : 'Adjusted'}
-                              </span>
-                              <span className={criteria.amenities >= 50 ? 'text-emerald-700 font-bold' : 'text-gray-500'}>
-                                Amenities: {Math.round(criteria.amenities || 0)}%
-                              </span>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </div>
-
-                      {/* Card Actions & Recommendation Feedback */}
-                      <div className="p-4 pt-2 border-t border-gray-100 space-y-2.5">
-                        <div className="grid grid-cols-2 gap-2">
-                          <Link
-                            href={`/property/${prop.id}`}
-                            className={buttonVariants({ variant: 'outline', size: 'sm', className: 'w-full font-bold text-xs' })}
-                          >
-                            View Details
-                          </Link>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setActiveChatProperty(prop)}
-                            className="w-full font-bold text-xs gap-1"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5" /> Chat with Owner
-                          </Button>
-                        </div>
-
-                        {/* Utility Bar: Save, Compare, Feedback */}
-                        <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100/80">
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => handleSaveFavorite(prop.id)}
-                              className="text-gray-500 hover:text-rose-600 transition-colors p-1"
-                              title="Save to favorites"
-                            >
-                              <Heart className="w-4 h-4" />
-                            </button>
-                            {onCompareAdd && (
-                              <button
-                                onClick={() => onCompareAdd(prop)}
-                                className="text-[11px] text-gray-500 hover:text-[#0F2D4A] font-semibold"
-                              >
-                                + Compare
-                              </button>
-                            )}
-                          </div>
-
-                          {/* Recommendation Feedback Action */}
-                          <div className="flex items-center gap-1.5">
-                            {feedback?.submitted ? (
-                              <span className="text-[10px] text-[#10B981] font-bold">Feedback Recorded ✓</span>
-                            ) : (
-                              <>
-                                <span className="text-[10px] text-gray-400">Relevant?</span>
-                                <button
-                                  onClick={() => handleFeedback(prop.id, score, true)}
-                                  className="p-1 rounded-md text-gray-400 hover:text-[#10B981] hover:bg-emerald-50 transition-colors"
-                                  title="Relevant match"
-                                >
-                                  <ThumbsUp className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    const reason = prompt(
-                                      'Why is this recommendation not relevant?\n1. location_unsuitable\n2. price_too_high\n3. property_type_unsuitable\n4. facilities_missing\n5. other',
-                                      'price_too_high'
-                                    )
-                                    handleFeedback(prop.id, score, false, reason || 'other')
-                                  }}
-                                  className="p-1 rounded-md text-gray-400 hover:text-rose-500 hover:bg-rose-50 transition-colors"
-                                  title="Not relevant"
-                                >
-                                  <ThumbsDown className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                      </div>
-                    </Card>
-                  )
-                })}
+            {/* NO EXACT MATCH NOTICE */}
+            {!hasExactMatch && noExactMatchMessage && (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="flex items-start gap-2.5 text-amber-900">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold">No Exact Match Currently Available</p>
+                    <p className="text-amber-800 mt-0.5">{noExactMatchMessage}</p>
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setHasSearched(false)}
+                  className="font-bold bg-white shrink-0"
+                >
+                  Adjust Search
+                </Button>
               </div>
-            ) : (
-              /* EMPTY RESULTS STATE WITH EXPLICIT PERMISSION CARD */
+            )}
+
+            {/* TIERED PROPERTY CARDS HELPER */}
+            {[
+              { key: 'exact', label: 'Exact Matches', items: results, badgeClass: 'bg-emerald-600 text-white' },
+              { key: 'strong', label: 'Strong Matches', items: strongMatches, badgeClass: 'bg-teal-600 text-white' },
+              { key: 'alt', label: 'Related Alternatives (Differences Explained)', items: relatedAlternatives, badgeClass: 'bg-amber-600 text-white' },
+            ]
+              .filter((section) => section.items.length > 0)
+              .map((section) => (
+                <div key={section.key} className="space-y-3">
+                  <h4 className="text-sm font-extrabold text-[#0F2D4A] flex items-center gap-2">
+                    <span>{section.label}</span>
+                    <Badge variant="neutral">{section.items.length}</Badge>
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {section.items.map((rec) => {
+                      const prop = rec.property
+                      const score = Math.round(rec.score || 0)
+                      const feedback = feedbackState[prop.id]
+                      const specParts = [
+                        typeof prop.bedrooms === 'number' && prop.bedrooms > 0 ? `${prop.bedrooms} Bed` : null,
+                        typeof prop.bathrooms === 'number' && prop.bathrooms > 0 ? `${prop.bathrooms} Bath` : null,
+                        typeof prop.area_sqft === 'number' && prop.area_sqft > 0
+                          ? `${prop.area_sqft.toLocaleString('en-IN')} sq.ft`
+                          : null,
+                        prop.furnishing || null,
+                        prop.parking || null,
+                      ].filter(Boolean)
+
+                      return (
+                        <Card
+                          key={`${section.key}-${prop.id}`}
+                          className="border-gray-200 shadow-xs flex flex-col justify-between overflow-hidden group hover:border-[#10B981] transition-all"
+                        >
+                          <div>
+                            <div className="relative h-48 bg-slate-100 overflow-hidden">
+                              {prop.image_url ? (
+                                <img
+                                  src={prop.image_url}
+                                  alt={prop.title}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 bg-slate-100">
+                                  <Building2 className="w-10 h-10 mb-1" />
+                                  <span className="text-[11px] font-semibold">No Cover Photo</span>
+                                </div>
+                              )}
+                              <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                                <span className={`${section.badgeClass} px-2.5 py-1 rounded-full text-[10px] font-black shadow-xs`}>
+                                  {score}% {section.key === 'exact' ? 'Exact' : section.key === 'strong' ? 'Strong' : 'Alternative'}
+                                </span>
+                                {prop.is_demo ? (
+                                  <span className="bg-amber-500/95 text-white px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase">
+                                    Demo Property
+                                  </span>
+                                ) : (
+                                  <span className="bg-[#0F2D4A]/90 text-white px-2.5 py-1 rounded-full text-[10px] font-extrabold">
+                                    {prop.verification_stage === 'approved' ? 'Verified' : 'Owner Listed'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="absolute bottom-3 right-3 bg-white/95 px-2.5 py-1 rounded-full text-xs font-extrabold text-[#0F2D4A] shadow-xs">
+                                ₹ {Number(prop.price).toLocaleString('en-IN')}
+                                {prop.listing_type === 'rent' && <span className="text-[10px] text-gray-500 font-normal"> / mo</span>}
+                                {prop.listing_type === 'lease' && <span className="text-[10px] text-gray-500 font-normal"> / yr</span>}
+                              </div>
+                            </div>
+
+                            <CardHeader className="p-4 space-y-1">
+                              <div className="flex items-center gap-1.5 text-[10px] text-gray-400 font-bold uppercase tracking-wider">
+                                <span>{prop.category}</span> • <span>{prop.sub_category || 'Property'}</span> •{' '}
+                                <span className="text-[#10B981]">For {prop.listing_type}</span>
+                              </div>
+                              <CardTitle className="text-base font-extrabold text-[#0F2D4A] line-clamp-1">
+                                {prop.title}
+                              </CardTitle>
+                              <p className="text-xs text-gray-500 flex items-center gap-1 line-clamp-1">
+                                <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                                {prop.locality ? `${prop.locality}, ` : ''}
+                                {prop.city}
+                              </p>
+                              {specParts.length > 0 && (
+                                <p className="text-[11px] font-semibold text-slate-600 pt-1">
+                                  {specParts.join(' • ')}
+                                </p>
+                              )}
+                            </CardHeader>
+
+                            <CardContent className="px-4 pb-2 space-y-2 text-xs">
+                              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 space-y-1.5 text-[11px]">
+                                <div className="font-bold text-[#0F2D4A] flex items-center gap-1">
+                                  <Info className="w-3.5 h-3.5 text-[#10B981]" />
+                                  {section.key === 'alt' ? 'Why suggested & differences:' : 'Matching Explanation:'}
+                                </div>
+                                <p className="text-gray-700">{rec.explanation}</p>
+                                {Array.isArray(rec.matchedReasons) && rec.matchedReasons.length > 0 && (
+                                  <p className="text-emerald-700 font-medium text-[10px]">
+                                    Matched: {rec.matchedReasons.slice(0, 4).join(' • ')}
+                                  </p>
+                                )}
+                                {Array.isArray(rec.differences) && rec.differences.length > 0 && (
+                                  <p className="text-amber-700 font-medium text-[10px]">
+                                    Difference: {rec.differences.slice(0, 2).join(' • ')}
+                                  </p>
+                                )}
+                                {Array.isArray(rec.missingOrUnconfirmed) && rec.missingOrUnconfirmed.length > 0 && (
+                                  <p className="text-slate-500 text-[10px]">
+                                    Unconfirmed: {rec.missingOrUnconfirmed[0]}
+                                  </p>
+                                )}
+                              </div>
+                            </CardContent>
+                          </div>
+
+                          <div className="p-4 pt-2 border-t border-gray-100 space-y-2.5">
+                            <div className="grid grid-cols-2 gap-2">
+                              <Link
+                                href={`/property/${prop.id}`}
+                                className={buttonVariants({ variant: 'outline', size: 'sm', className: 'w-full font-bold text-xs' })}
+                              >
+                                View Details
+                              </Link>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setInquiryProperty(prop)}
+                                className="w-full font-bold text-xs gap-1"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" /> Send Inquiry
+                              </Button>
+                            </div>
+
+                            <div className="flex items-center justify-between text-xs pt-1 border-t border-gray-100/80">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => handleSaveFavorite(prop.id)}
+                                  className="text-gray-500 hover:text-rose-600 transition-colors p-1 cursor-pointer"
+                                  title="Save to favorites"
+                                >
+                                  <Heart className="w-4 h-4" />
+                                </button>
+                                {onCompareAdd && (
+                                  <button
+                                    onClick={() => onCompareAdd(prop)}
+                                    className="text-[11px] text-gray-500 hover:text-[#0F2D4A] font-semibold cursor-pointer"
+                                  >
+                                    + Compare
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                {feedback?.submitted ? (
+                                  <span className="text-[10px] text-[#10B981] font-bold">Feedback Recorded ✓</span>
+                                ) : (
+                                  <>
+                                    <span className="text-[10px] text-gray-400">Relevant?</span>
+                                    <button
+                                      onClick={() => handleFeedback(prop.id, score, true)}
+                                      className="p-1 rounded-md text-gray-400 hover:text-[#10B981] hover:bg-emerald-50 transition-colors cursor-pointer"
+                                      title="Relevant match"
+                                    >
+                                      <ThumbsUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleFeedback(prop.id, score, false, 'other')}
+                                      className="p-1 rounded-md text-gray-400 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
+                                      title="Not relevant"
+                                    >
+                                      <ThumbsDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </Card>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+
+            {results.length === 0 && strongMatches.length === 0 && relatedAlternatives.length === 0 && (
               <div className="bg-slate-50 p-8 rounded-3xl border border-gray-200 text-center space-y-4 max-w-xl mx-auto">
                 <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
                   <AlertCircle className="w-6 h-6" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="font-extrabold text-[#0F2D4A] text-lg">No Exact Matches Found</h3>
+                  <h3 className="font-extrabold text-[#0F2D4A] text-lg">No Matching Properties Available</h3>
                   <p className="text-xs text-gray-600 leading-relaxed">
-                    We could not find active properties that satisfy all your mandatory criteria simultaneously in {formData.city}.
+                    {noExactMatchMessage ||
+                      'We could not find published properties matching your current filters. Adjust your requirements and try again.'}
                   </p>
                 </div>
-
-                <div className="p-4 bg-white rounded-2xl border border-amber-200/80 text-xs text-gray-700 space-y-2 text-left">
-                  <div className="font-bold text-[#0F2D4A] flex items-center gap-1.5">
-                    <SlidersHorizontal className="w-4 h-4 text-amber-600" />
-                    Would you like to relax your flexible constraints?
-                  </div>
-                  <p className="text-[11px] text-gray-500">
-                    With your explicit permission, we can check listings with a flexible budget (+10%) or within adjacent localities while strictly keeping your mandatory conditions intact.
-                  </p>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => handleFindProperties(undefined, true)}
-                    className="w-full font-bold mt-2"
-                  >
-                    Relax Constraints & Re-rank
-                  </Button>
-                </div>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setHasSearched(false)}
+                  className="font-bold"
+                >
+                  Modify Requirements & Search Again
+                </Button>
               </div>
             )}
 
@@ -1315,19 +1373,14 @@ export function FindIdealPropertyWizard({
 
       </div>
 
-      {/* PROPERTY CHAT MODAL TRIGGERED FROM RESULT CARDS */}
-      {activeChatProperty && (
-        <PropertyChatModal
-          isOpen={!!activeChatProperty}
-          onClose={() => setActiveChatProperty(null)}
-          propertyId={activeChatProperty.id}
-          propertyTitle={activeChatProperty.title}
-          propertyPrice={activeChatProperty.price}
-          propertyLocation={`${activeChatProperty.locality ? activeChatProperty.locality + ', ' : ''}${activeChatProperty.city}`}
-          propertyImage={activeChatProperty.image_url}
-          propertyListingType={activeChatProperty.listing_type}
-          ownerId={activeChatProperty.owner_id || ''}
-          ownerName={activeChatProperty.owner_name || 'Property Owner'}
+      {/* FORMAL INQUIRY MODAL TRIGGERED FROM RESULT CARDS */}
+      {inquiryProperty && (
+        <InquiryModal
+          isOpen={!!inquiryProperty}
+          onClose={() => setInquiryProperty(null)}
+          propertyId={inquiryProperty.id}
+          propertyTitle={inquiryProperty.title}
+          ownerName={inquiryProperty.owner_name || 'Property Owner'}
         />
       )}
 
