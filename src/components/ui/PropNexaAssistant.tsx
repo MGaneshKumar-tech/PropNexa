@@ -158,19 +158,19 @@ function AssistantPropertyMiniCard({
     <div className="rounded-xl border border-gray-200 bg-white overflow-hidden shadow-xs hover:border-[#10B981]/60 transition-colors">
       <div className="flex gap-2.5 p-2.5">
         <div className="w-20 h-20 rounded-lg overflow-hidden bg-slate-100 shrink-0 relative">
-          {!imgFailed && card.image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={card.image_url}
-              alt={card.title}
-              loading="lazy"
-              onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-[10px] text-gray-400 font-semibold">
-              No Photo
-            </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={!imgFailed && card.image_url ? card.image_url : '/images/property-fallback.svg'}
+            alt={card.title}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover"
+          />
+          {(imgFailed || !card.image_url) && (
+            <span className="absolute bottom-0.5 left-0.5 right-0.5 text-center bg-slate-900/80 text-[8px] font-bold text-slate-200 rounded px-1">
+              Fallback
+            </span>
           )}
         </div>
 
@@ -244,20 +244,32 @@ function AssistantPropertyMiniCard({
 
 export function PropNexaAssistant() {
   const pathname = usePathname()
+  const portalHintRole: AssistantRole = pathname.startsWith('/admin')
+    ? 'admin'
+    : pathname.startsWith('/owner')
+    ? 'owner'
+    : pathname.startsWith('/customer')
+    ? 'customer'
+    : 'guest'
+
   const [isOpen, setIsOpen] = useState(false)
   const [hasLoaded, setHasLoaded] = useState(false)
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false)
+  const [isSyncing, setIsSyncing] = useState(false)
   const [isSending, setIsSending] = useState(false)
-  const [role, setRole] = useState<AssistantRole>('guest')
+  const [role, setRole] = useState<AssistantRole | null>(null)
   const [authenticated, setAuthenticated] = useState(false)
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [searchContext, setSearchContext] = useState<ExtractedPropertyRequirement | null>(null)
   const [messages, setMessages] = useState<ChatEntry[]>([])
   const [input, setInput] = useState('')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null)
   const scrollEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const localMsgSeqRef = useRef(0)
+  const syncedRouteScopeRef = useRef<string>('')
+
+  const effectiveRole: AssistantRole = role ?? portalHintRole
 
   const nextLocalMessageMeta = (prefix: string) => {
     localMsgSeqRef.current += 1
@@ -270,19 +282,22 @@ export function PropNexaAssistant() {
   const scrollToBottom = useCallback(() => {
     setTimeout(() => {
       scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-    }, 60)
+    }, 50)
   }, [])
 
-  const loadHistory = useCallback(async () => {
-    setIsLoadingHistory(true)
-    setErrorMsg(null)
+  const syncHistory = useCallback(async (routeScope: string) => {
+    setIsSyncing(true)
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 8000)
+
     try {
-      const res = await fetch('/api/assistant', { cache: 'no-store' })
-      if (!res.ok) throw new Error('Could not connect to PropNexa Assistant')
+      const res = await fetch('/api/assistant', { cache: 'no-store', signal: controller.signal })
+      if (!res.ok) throw new Error('Could not sync PropNexa Assistant')
       const data: AssistantGetResponse = await res.json()
       setRole(data.role || 'guest')
       setAuthenticated(Boolean(data.authenticated))
       setConversationId(data.conversationId || null)
+      syncedRouteScopeRef.current = routeScope
 
       if (data.authenticated) {
         setSearchContext(data.searchContext || null)
@@ -298,44 +313,55 @@ export function PropNexaAssistant() {
             createdAt: m.created_at,
           }
         })
-        setMessages(restored)
+        if (restored.length > 0) {
+          setMessages((prev) => (prev.length === 0 ? restored : prev))
+        }
       } else {
         try {
           const cached = sessionStorage.getItem(GUEST_STORAGE_KEY)
           if (cached) {
             const parsed = JSON.parse(cached)
-            if (Array.isArray(parsed.messages)) setMessages(parsed.messages)
-            if (parsed.searchContext) setSearchContext(parsed.searchContext)
+            if (Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+              setMessages((prev) => (prev.length === 0 ? parsed.messages : prev))
+            }
+            if (parsed.searchContext) {
+              setSearchContext((prev) => prev ?? parsed.searchContext)
+            }
           }
         } catch {
           // Ignore session storage parse issues
         }
       }
       setHasLoaded(true)
-      scrollToBottom()
     } catch {
+      // Non-blocking: assistant UI stays responsive even if background sync fails
       setHasLoaded(true)
     } finally {
-      setIsLoadingHistory(false)
+      clearTimeout(timeoutId)
+      setIsSyncing(false)
     }
-  }, [scrollToBottom])
+  }, [])
 
-  useEffect(() => {
-    if (isOpen && !hasLoaded) {
-      loadHistory()
-    }
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 120)
-    }
-  }, [isOpen, hasLoaded, loadHistory])
+  const handleToggleAssistant = () => {
+    const nextOpen = !isOpen
+    setIsOpen(nextOpen)
+    if (nextOpen) {
+      const routeScope = pathname.startsWith('/admin')
+        ? 'admin'
+        : pathname.startsWith('/owner')
+        ? 'owner'
+        : pathname.startsWith('/customer')
+        ? 'customer'
+        : pathname === '/login'
+        ? 'login'
+        : 'public'
 
-  // Re-sync assistant session context cleanly if route transitions between guest and dashboard
-  useEffect(() => {
-    if (hasLoaded && (pathname.startsWith('/customer') || pathname.startsWith('/owner') || pathname.startsWith('/admin') || pathname === '/login')) {
-      setHasLoaded(false)
+      if (!hasLoaded || syncedRouteScopeRef.current !== routeScope) {
+        void syncHistory(routeScope)
+      }
+      setTimeout(() => inputRef.current?.focus(), 40)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname])
+  }
 
   useEffect(() => {
     if (!authenticated && hasLoaded) {
@@ -365,13 +391,18 @@ export function PropNexaAssistant() {
     setMessages((prev) => [...prev, optimisticUserMsg])
     if (!textOverride) setInput('')
     setErrorMsg(null)
+    setLastFailedPrompt(null)
     setIsSending(true)
     scrollToBottom()
+
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 15000)
 
     try {
       const res = await fetch('/api/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           message: trimmed,
           conversation_id: conversationId,
@@ -400,14 +431,23 @@ export function PropNexaAssistant() {
       setMessages((prev) => [...prev, assistantEntry])
       scrollToBottom()
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to reach assistant.')
+      const msg =
+        err instanceof DOMException && err.name === 'AbortError'
+          ? 'Assistant took too long to respond (timed out). Please retry.'
+          : err instanceof Error
+          ? err.message
+          : 'Unable to reach assistant.'
+      setErrorMsg(msg)
+      setLastFailedPrompt(trimmed)
     } finally {
+      clearTimeout(timeoutId)
       setIsSending(false)
     }
   }
 
   const handleClearChat = async () => {
     setErrorMsg(null)
+    setLastFailedPrompt(null)
     setMessages([])
     setSearchContext(null)
     if (authenticated) {
@@ -427,8 +467,8 @@ export function PropNexaAssistant() {
     }
   }
 
-  const roleStyle = ROLE_BADGE[role]
-  const suggestions = SUGGESTED_QUESTIONS[role] || SUGGESTED_QUESTIONS.guest
+  const roleStyle = ROLE_BADGE[effectiveRole]
+  const suggestions = SUGGESTED_QUESTIONS[effectiveRole] || SUGGESTED_QUESTIONS.guest
 
   return (
     <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
@@ -507,14 +547,15 @@ export function PropNexaAssistant() {
             </div>
           )}
 
-          {/* Message Feed */}
+          {/* Message Feed — Opens Immediately Without Blocking Spinner */}
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5 bg-[#F8FAFC]">
-            {isLoadingHistory ? (
-              <div className="h-full flex flex-col items-center justify-center text-gray-500 gap-2 text-xs">
-                <Loader2 className="w-5 h-5 animate-spin text-[#10B981]" />
-                Loading conversation...
+            {isSyncing && messages.length === 0 && (
+              <div className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1 flex items-center gap-1.5">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>Syncing saved assistant context...</span>
               </div>
-            ) : messages.length === 0 ? (
+            )}
+            {messages.length === 0 ? (
               <div className="space-y-3 pt-1">
                 <div className="rounded-xl bg-white border border-gray-200 p-3.5 shadow-xs">
                   <div className="flex items-center gap-2 mb-1.5">
@@ -524,7 +565,7 @@ export function PropNexaAssistant() {
                     </span>
                   </div>
                   <p className="text-xs text-gray-600 leading-relaxed">
-                    Ask me in plain English to search verified & demo properties, compare listings, check PropNexa features, or review your {role === 'guest' ? 'discovery options' : `${role} workspace`}.
+                    Ask me in plain English to search verified & demo properties, compare listings, check PropNexa features, or review your {effectiveRole === 'guest' ? 'discovery options' : `${effectiveRole} workspace`}.
                   </p>
                 </div>
 
@@ -617,8 +658,17 @@ export function PropNexaAssistant() {
             )}
 
             {errorMsg && (
-              <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium">
-                {errorMsg}
+              <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-medium flex items-center justify-between gap-2">
+                <span>{errorMsg}</span>
+                {lastFailedPrompt && (
+                  <button
+                    type="button"
+                    onClick={() => sendMessage(lastFailedPrompt)}
+                    className="shrink-0 font-bold text-[#0F2D4A] underline hover:no-underline cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             )}
 
@@ -658,7 +708,7 @@ export function PropNexaAssistant() {
       {/* Floating Toggle Button */}
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={handleToggleAssistant}
         aria-label={isOpen ? 'Minimize PropNexa AI Assistant' : 'Open PropNexa AI Assistant'}
         className="group flex items-center gap-2.5 px-4 py-3 rounded-full bg-[#0F2D4A] hover:bg-[#17426b] text-white shadow-xl border border-white/15 transition-all cursor-pointer"
       >

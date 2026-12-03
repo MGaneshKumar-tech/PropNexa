@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, Suspense } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { ShieldCheck, ArrowRight, AlertCircle, Eye, EyeOff, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/Input'
 
 function AdminLoginForm() {
+  const router = useRouter()
   const searchParams = useSearchParams()
   const redirectPath = searchParams.get('redirect')
 
@@ -30,10 +31,13 @@ function AdminLoginForm() {
     }
 
     setLoading(true)
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 15000)
     try {
       const res = await fetch('/api/auth/admin-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({ email: trimmedEmail, password, redirect: redirectPath }),
       })
       const data = await res.json().catch(() => ({}))
@@ -44,10 +48,16 @@ function AdminLoginForm() {
         return
       }
 
-      window.location.assign(data.redirectTo || '/admin')
-    } catch {
-      setErrorMsg('Unable to complete administrator authentication.')
+      router.replace(data.redirectTo || '/admin')
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof DOMException && err.name === 'AbortError'
+          ? 'Administrator sign-in timed out. Please retry.'
+          : 'Unable to complete administrator authentication.'
+      )
       setLoading(false)
+    } finally {
+      clearTimeout(timeoutId)
     }
   }
 

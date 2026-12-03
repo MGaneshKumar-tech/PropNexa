@@ -671,6 +671,7 @@ function ExploreContent() {
                         isCompared={isCompared}
                         onToggleCompare={toggleCompare}
                         onToggleFavorite={toggleFavorite}
+                        priority={idx < 3}
                       />
                     </ScrollReveal>
                   )

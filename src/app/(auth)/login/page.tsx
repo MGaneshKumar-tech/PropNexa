@@ -2,7 +2,7 @@
 
 import React, { useState, Suspense } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ShieldCheck,
   ArrowRight,
@@ -24,6 +24,7 @@ import { createClient } from '@/lib/supabase/client'
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 function LoginForm() {
+  const router = useRouter()
   const searchParams = useSearchParams()
   const redirectPath = searchParams.get('redirect')
   const portalParam = searchParams.get('portal')
@@ -129,10 +130,14 @@ function LoginForm() {
 
     setLoading(true)
 
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 15000)
+
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           email: trimmedEmail,
           password,
@@ -153,11 +158,18 @@ function LoginForm() {
       }
 
       const targetPath = data.redirectTo || (role === 'owner' ? '/owner' : '/customer')
-      window.location.assign(targetPath)
+      router.replace(targetPath)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to connect to authentication server.'
+      const msg =
+        err instanceof DOMException && err.name === 'AbortError'
+          ? 'Sign-in timed out. Please check your connection and try again.'
+          : err instanceof Error
+          ? err.message
+          : 'Unable to connect to authentication server.'
       setErrorMsg(msg)
       setLoading(false)
+    } finally {
+      clearTimeout(timeoutId)
     }
   }
 

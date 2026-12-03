@@ -204,7 +204,7 @@ export default function SettingsPage() {
       fetch('/api/auth/logout', { method: 'POST' }),
       supabase.auth.signOut({ scope: 'local' }),
     ])
-    window.location.assign('/login')
+    router.replace('/login')
   }
 
   const handleVaultUpload = async (files: File[]) => {

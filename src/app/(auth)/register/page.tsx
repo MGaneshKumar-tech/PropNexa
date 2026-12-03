@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { UserCheck, Building2, Eye, EyeOff, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -13,6 +14,7 @@ import { Input } from '@/components/ui/Input'
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 export default function RegisterPage() {
+  const router = useRouter()
   const [role, setRole] = useState<'customer' | 'owner'>('customer')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -76,10 +78,14 @@ export default function RegisterPage() {
     const safeRole: 'customer' | 'owner' = role === 'owner' ? 'owner' : 'customer'
     setLoading(true)
 
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 15000)
+
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           fullName: trimmedName,
           email: trimmedEmail,
@@ -100,7 +106,7 @@ export default function RegisterPage() {
 
       if (data.authenticated && data.redirectTo) {
         setRegisteredSuccess(true)
-        window.location.assign(data.redirectTo)
+        router.replace(data.redirectTo)
         return
       }
 
@@ -114,9 +120,16 @@ export default function RegisterPage() {
       setErrorMsg('Unexpected registration response. Please try signing in.')
       setLoading(false)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to reach registration service.'
+      const msg =
+        err instanceof DOMException && err.name === 'AbortError'
+          ? 'Registration request timed out. Please try again.'
+          : err instanceof Error
+          ? err.message
+          : 'Unable to reach registration service.'
       setErrorMsg(msg)
       setLoading(false)
+    } finally {
+      clearTimeout(timeoutId)
     }
   }
 

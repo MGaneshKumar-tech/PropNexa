@@ -158,7 +158,7 @@ export function Header() {
       setUserRole(null)
       setNotifications([])
       setUnreadCount(0)
-      window.location.assign('/login')
+      router.replace('/login')
     } finally {
       setIsSigningOut(false)
     }

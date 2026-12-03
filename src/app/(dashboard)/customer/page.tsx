@@ -567,7 +567,7 @@ function CustomerDashboardContent() {
       fetch('/api/auth/logout', { method: 'POST' }),
       supabase.auth.signOut({ scope: 'local' }),
     ])
-    window.location.assign('/login?portal=customer')
+    router.replace('/login?portal=customer')
   }
 
   // Offer Actions (Withdraw, Accept Counteroffer, Reject Counteroffer, Toggle Consent)
@@ -901,7 +901,7 @@ function CustomerDashboardContent() {
             ) : discoverListings.length > 0 ? (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {discoverListings.map((prop) => {
+                  {discoverListings.map((prop, idx) => {
                     const isFav = favorites.some((f) => f.propertyId === prop.id)
                     const isCompared = compareItems.some((c) => c.id === prop.id)
                     return (
@@ -911,6 +911,7 @@ function CustomerDashboardContent() {
                         isCompared={isCompared}
                         onToggleCompare={toggleCompare}
                         onToggleFavorite={handleToggleDiscoverFavorite}
+                        priority={idx < 3}
                       />
                     )
                   })}

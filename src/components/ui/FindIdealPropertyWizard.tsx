@@ -157,6 +157,7 @@ export function FindIdealPropertyWizard({
   const [feedbackState, setFeedbackState] = useState<{
     [propId: string]: { is_relevant: boolean; reason?: string; submitted: boolean }
   }>({})
+  const [failedWizardImgs, setFailedWizardImgs] = useState<Record<string, boolean>>({})
 
   // Form State
   const [formData, setFormData] = useState({
@@ -1197,18 +1198,31 @@ export function FindIdealPropertyWizard({
                         >
                           <div>
                             <div className="relative h-48 bg-slate-100 overflow-hidden">
-                              {prop.image_url ? (
-                                <img
-                                  src={prop.image_url}
-                                  alt={prop.title}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300"
-                                />
-                              ) : (
-                                <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 bg-slate-100">
-                                  <Building2 className="w-10 h-10 mb-1" />
-                                  <span className="text-[11px] font-semibold">No Cover Photo</span>
-                                </div>
-                              )}
+                              {(() => {
+                                const hasImg = Boolean(prop.image_url && prop.image_url.trim())
+                                const isFallback = !hasImg || Boolean(failedWizardImgs[prop.id])
+                                const coverSrc = isFallback ? '/images/property-fallback.svg' : prop.image_url
+                                return (
+                                  <>
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={coverSrc}
+                                      alt={prop.title}
+                                      loading="lazy"
+                                      decoding="async"
+                                      onError={() =>
+                                        setFailedWizardImgs((prev) => ({ ...prev, [prop.id]: true }))
+                                      }
+                                      className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300"
+                                    />
+                                    {isFallback && (
+                                      <span className="absolute top-3 right-3 bg-slate-900/80 text-slate-200 px-2 py-0.5 rounded-md text-[10px] font-semibold">
+                                        Fallback Preview
+                                      </span>
+                                    )}
+                                  </>
+                                )
+                              })()}
                               <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                                 <span className={`${section.badgeClass} px-2.5 py-1 rounded-full text-[10px] font-black shadow-xs`}>
                                   {score}% {section.key === 'exact' ? 'Exact' : section.key === 'strong' ? 'Strong' : 'Alternative'}

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="PropNexa Fallback Property Preview">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F2D4A"/>
+      <stop offset="100%" stop-color="#1A456D"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#bg)"/>
+  <rect width="800" height="500" fill="url(#grid)"/>
+  <g transform="translate(320,145)" fill="none" stroke="#10B981" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16 74L80 22l64 52"/>
+    <path d="M28 65v68h104V65"/>
+    <rect x="64" y="88" width="32" height="45" rx="3" fill="#10B981" fill-opacity="0.18"/>
+    <rect x="44" y="76" width="16" height="16" rx="2"/>
+    <rect x="100" y="76" width="16" height="16" rx="2"/>
+  </g>
+  <text x="400" y="330" text-anchor="middle" fill="#FFFFFF" font-family="system-ui,-apple-system,sans-serif" font-size="22" font-weight="700">
+    PropNexa Fallback Preview
+  </text>
+  <text x="400" y="362" text-anchor="middle" fill="#94A3B8" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="500">
+    Property photo unavailable • Placeholder graphic (not actual site photo)
+  </text>
+</svg>

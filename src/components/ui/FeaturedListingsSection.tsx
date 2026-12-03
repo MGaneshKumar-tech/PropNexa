@@ -86,7 +86,7 @@ export function FeaturedListingsSection() {
     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
       {listings.map((prop, idx) => (
         <ScrollReveal key={prop.id} delayMs={idx * 90}>
-          <PropertyCard property={prop} />
+          <PropertyCard property={prop} priority={idx < 3} />
         </ScrollReveal>
       ))}
     </div>

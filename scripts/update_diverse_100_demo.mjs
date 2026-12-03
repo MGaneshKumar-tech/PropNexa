@@ -38,36 +38,142 @@ const IMAGE_POOLS = {
     'https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&w=1200&q=80',
     'https://images.unsplash.com/photo-1598228723793-52759bba239c?auto=format&fit=crop&w=1200&q=80',
     'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=1200&q=80',
+    'https://images.pexels.com/photos/7031406/pexels-photo-7031406.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/8308914/pexels-photo-8308914.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/8308934/pexels-photo-8308934.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/6489112/pexels-photo-6489112.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/731082/pexels-photo-731082.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/31034455/pexels-photo-31034455.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/20387661/pexels-photo-20387661.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/16281721/pexels-photo-16281721.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/5428830/pexels-photo-5428830.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/10807219/pexels-photo-10807219.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/10905973/pexels-photo-10905973.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30510525/pexels-photo-30510525.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30914842/pexels-photo-30914842.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/6969831/pexels-photo-6969831.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/6338527/pexels-photo-6338527.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/7005315/pexels-photo-7005315.jpeg?auto=compress&cs=tinysrgb&w=1200',
   ],
   villa: [
     'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80',
     'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1568605114967-8130f3a36994?auto=format&fit=crop&w=1200&q=80',
+    'https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=1200&q=80',
+    'https://images.pexels.com/photos/34378030/pexels-photo-34378030.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/16573669/pexels-photo-16573669.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/23529015/pexels-photo-23529015.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/4913326/pexels-photo-4913326.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30582885/pexels-photo-30582885.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30230230/pexels-photo-30230230.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30292837/pexels-photo-30292837.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/29831412/pexels-photo-29831412.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30605151/pexels-photo-30605151.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30985223/pexels-photo-30985223.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30650965/pexels-photo-30650965.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30278186/pexels-photo-30278186.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/13589007/pexels-photo-13589007.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30477174/pexels-photo-30477174.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/15633455/pexels-photo-15633455.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/7578807/pexels-photo-7578807.jpeg?auto=compress&cs=tinysrgb&w=1200',
   ],
   apartment: [
     'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80',
     'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1200&q=80',
     'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80',
     'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=80',
+    'https://images.unsplash.com/photo-1515263487990-61b07816b324?auto=format&fit=crop&w=1200&q=80',
+    'https://images.pexels.com/photos/22743872/pexels-photo-22743872.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/11296142/pexels-photo-11296142.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/8146330/pexels-photo-8146330.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/14846410/pexels-photo-14846410.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/32226825/pexels-photo-32226825.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/36578401/pexels-photo-36578401.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/11557792/pexels-photo-11557792.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30472491/pexels-photo-30472491.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30472490/pexels-photo-30472490.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30472492/pexels-photo-30472492.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30472489/pexels-photo-30472489.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30472493/pexels-photo-30472493.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30472494/pexels-photo-30472494.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/29831776/pexels-photo-29831776.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/29471131/pexels-photo-29471131.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/29471132/pexels-photo-29471132.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/8082485/pexels-photo-8082485.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/17483446/pexels-photo-17483446.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/29177196/pexels-photo-29177196.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/7031598/pexels-photo-7031598.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/6585757/pexels-photo-6585757.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/7546648/pexels-photo-7546648.jpeg?auto=compress&cs=tinysrgb&w=1200',
   ],
   shop: [
     'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80',
+    'https://images.pexels.com/photos/29579730/pexels-photo-29579730.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30869601/pexels-photo-30869601.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/3016825/pexels-photo-3016825.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30691517/pexels-photo-30691517.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30232419/pexels-photo-30232419.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/20794348/pexels-photo-20794348.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/17367875/pexels-photo-17367875.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/10153833/pexels-photo-10153833.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/16447883/pexels-photo-16447883.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30811904/pexels-photo-30811904.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30571060/pexels-photo-30571060.jpeg?auto=compress&cs=tinysrgb&w=1200',
   ],
   office: [
     'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80',
     'https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=1200&q=80',
     'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80',
+    'https://images.pexels.com/photos/6802042/pexels-photo-6802042.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/5716001/pexels-photo-5716001.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/6802049/pexels-photo-6802049.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/5673488/pexels-photo-5673488.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/5716032/pexels-photo-5716032.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/7750106/pexels-photo-7750106.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30311749/pexels-photo-30311749.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/29307775/pexels-photo-29307775.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/18548983/pexels-photo-18548983.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/31123912/pexels-photo-31123912.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/4796357/pexels-photo-4796357.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30872658/pexels-photo-30872658.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/10436894/pexels-photo-10436894.jpeg?auto=compress&cs=tinysrgb&w=1200',
   ],
   land: [
     'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80',
     'https://images.unsplash.com/photo-1500937386664-56d1dfef3854?auto=format&fit=crop&w=1200&q=80',
+    'https://images.pexels.com/photos/30232490/pexels-photo-30232490.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/2382894/pexels-photo-2382894.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/3584571/pexels-photo-3584571.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/732548/pexels-photo-732548.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/26362358/pexels-photo-26362358.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/31034448/pexels-photo-31034448.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/15381741/pexels-photo-15381741.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/2253819/pexels-photo-2253819.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/28156108/pexels-photo-28156108.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/16140562/pexels-photo-16140562.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/1490903/pexels-photo-1490903.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/572793/pexels-photo-572793.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/16801480/pexels-photo-16801480.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30819717/pexels-photo-30819717.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/18337770/pexels-photo-18337770.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/1108701/pexels-photo-1108701.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/12502608/pexels-photo-12502608.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/19760775/pexels-photo-19760775.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/25596489/pexels-photo-25596489.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/5653138/pexels-photo-5653138.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/31032890/pexels-photo-31032890.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/6831154/pexels-photo-6831154.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30472483/pexels-photo-30472483.jpeg?auto=compress&cs=tinysrgb&w=1200',
   ],
   warehouse: [
     'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1200&q=80',
-    'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80',
+    'https://images.pexels.com/photos/21699434/pexels-photo-21699434.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/8964344/pexels-photo-8964344.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/30438010/pexels-photo-30438010.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/4483610/pexels-photo-4483610.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/4483608/pexels-photo-4483608.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/12673359/pexels-photo-12673359.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/6169033/pexels-photo-6169033.jpeg?auto=compress&cs=tinysrgb&w=1200',
+    'https://images.pexels.com/photos/4481255/pexels-photo-4481255.jpeg?auto=compress&cs=tinysrgb&w=1200',
   ],
 }
 
@@ -1950,15 +2056,15 @@ const SPECS = [
   },
 ]
 
-function pickImagePool(subCategory) {
+function pickImagePoolKey(subCategory) {
   const s = subCategory.toLowerCase()
-  if (s.includes('villa') || s.includes('farmhouse') || s.includes('guest')) return IMAGE_POOLS.villa
-  if (s.includes('apartment') || s.includes('studio')) return IMAGE_POOLS.apartment
-  if (s.includes('shop') || s.includes('showroom')) return IMAGE_POOLS.shop
-  if (s.includes('office')) return IMAGE_POOLS.office
-  if (s.includes('plot') || s.includes('land')) return IMAGE_POOLS.land
-  if (s.includes('warehouse')) return IMAGE_POOLS.warehouse
-  return IMAGE_POOLS.house
+  if (s.includes('villa') || s.includes('farmhouse') || s.includes('guest')) return 'villa'
+  if (s.includes('apartment') || s.includes('studio')) return 'apartment'
+  if (s.includes('shop') || s.includes('showroom')) return 'shop'
+  if (s.includes('office')) return 'office'
+  if (s.includes('plot') || s.includes('land')) return 'land'
+  if (s.includes('warehouse')) return 'warehouse'
+  return 'house'
 }
 
 async function main() {
@@ -2000,10 +2106,17 @@ async function main() {
   const futureExpiry = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString()
   const allDemoIds = []
   const allImagesToInsert = []
+  const poolCursors = {}
 
   const updateRow = async (i) => {
     const targetRow = existingDemo[i]
     const spec = SPECS[i]
+    const poolKey = pickImagePoolKey(spec.sub_category)
+    const pool = IMAGE_POOLS[poolKey]
+    const cursor = poolCursors[poolKey] || 0
+    poolCursors[poolKey] = cursor + 1
+    const img1 = pool[cursor % pool.length]
+    const img2 = pool[(cursor + 1) % pool.length]
     const cityMeta = CITY_CATALOG[spec.city]
     if (!cityMeta) throw new Error(`Unknown city ${spec.city}`)
 
@@ -2072,9 +2185,6 @@ async function main() {
     }
 
     allDemoIds.push(targetRow.id)
-    const pool = pickImagePool(spec.sub_category)
-    const img1 = pool[i % pool.length]
-    const img2 = pool[(i + 1) % pool.length]
     allImagesToInsert.push({
       property_id: targetRow.id,
       image_url: img1,

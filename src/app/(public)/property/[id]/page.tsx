@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import {
   Building2,
   MapPin,
@@ -49,11 +49,10 @@ const InquiryModal = dynamic(
   { ssr: false }
 )
 
-const FALLBACK_PROPERTY_IMAGE =
-  'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1200&q=80'
+const FALLBACK_PROPERTY_IMAGE = '/images/property-fallback.svg'
 
 const canOptimizeImage = (url: string) =>
-  url.startsWith('/') || url.includes('supabase.co') || url.includes('images.unsplash.com')
+  url.startsWith('/') && !url.endsWith('.svg')
 
 export interface PropertyDetailItem {
   id: string
@@ -95,6 +94,7 @@ export interface PropertyDetailItem {
 }
 
 export default function PropertyDetailPage() {
+  const router = useRouter()
   const params = useParams()
   const propertyId = (params?.id as string) || 'prop-1'
 
@@ -400,7 +400,7 @@ export default function PropertyDetailPage() {
 
   const handleToggleFavorite = async () => {
     if (!currentUser) {
-      window.location.href = `/login?redirect=/property/${property.id}`
+      router.push(`/login?redirect=/property/${property.id}`)
       return
     }
     const prevFav = isFavorite
@@ -433,7 +433,7 @@ export default function PropertyDetailPage() {
   const handleBookVisit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!currentUser) {
-      window.location.href = `/login?redirect=/property/${property.id}`
+      router.push(`/login?redirect=/property/${property.id}`)
       return
     }
 
@@ -480,7 +480,7 @@ export default function PropertyDetailPage() {
   const handleMakeOffer = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!currentUser) {
-      window.location.href = `/login?redirect=/property/${property.id}`
+      router.push(`/login?redirect=/property/${property.id}`)
       return
     }
 
@@ -542,7 +542,7 @@ export default function PropertyDetailPage() {
   const handleReportListing = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!currentUser) {
-      window.location.href = `/login?redirect=/property/${property.id}`
+      router.push(`/login?redirect=/property/${property.id}`)
       return
     }
 

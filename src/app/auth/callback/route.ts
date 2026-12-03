@@ -20,23 +20,31 @@ export async function GET(request: NextRequest) {
   const next = requestUrl.searchParams.get('next')
 
   const supabase = await createClient()
+  let verifiedUser: { id: string } | null = null
   let sessionReady = false
 
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) sessionReady = true
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+    if (!error) {
+      sessionReady = true
+      verifiedUser = data?.user ?? null
+    }
   } else if (tokenHash && otpType) {
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
       type: otpType,
     })
-    if (!error) sessionReady = true
+    if (!error) {
+      sessionReady = true
+      verifiedUser = data?.user ?? null
+    }
   }
 
   if (sessionReady) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
+    const user =
+      verifiedUser ??
+      (await supabase.auth.getUser()).data?.user ??
+      null
 
     if (user) {
       const profile = await fetchOwnProfile(supabase, user.id)

@@ -33,24 +33,27 @@ interface PropertyCardProps {
   isCompared?: boolean
   onToggleCompare?: (property: PropertyCompareItem) => void
   onToggleFavorite?: (id: string) => void
+  priority?: boolean
   className?: string
 }
 
-const DEFAULT_PROPERTY_IMAGE = 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=80'
+const DEFAULT_PROPERTY_IMAGE = '/images/property-fallback.svg'
 
 const canOptimizeCardImage = (url: string) =>
-  url.startsWith('/') || url.includes('supabase.co') || url.includes('images.unsplash.com')
+  url.startsWith('/') && !url.endsWith('.svg')
 
 export const PropertyCard = React.memo(function PropertyCard({
   property,
   isCompared = false,
   onToggleCompare,
   onToggleFavorite,
+  priority = false,
   className = '',
 }: PropertyCardProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const rawImg = property.image_url && property.image_url.trim() ? property.image_url : DEFAULT_PROPERTY_IMAGE
-  const imgSrc = failedSrc === rawImg ? DEFAULT_PROPERTY_IMAGE : rawImg
+  const isFallbackImg = !property.image_url?.trim() || failedSrc === rawImg
+  const imgSrc = isFallbackImg ? DEFAULT_PROPERTY_IMAGE : rawImg
   const [isFav, setIsFav] = useState(property.is_favorite || false)
 
   React.useEffect(() => {
@@ -127,9 +130,15 @@ export const PropertyCard = React.memo(function PropertyCard({
             if (imgSrc !== DEFAULT_PROPERTY_IMAGE) setFailedSrc(rawImg)
           }}
           className="object-cover transition-transform duration-500 group-hover:scale-105"
-          loading="lazy"
+          priority={priority}
+          loading={priority ? undefined : 'lazy'}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent opacity-80" />
+        {isFallbackImg && (
+          <span className="absolute top-3 right-14 z-10 bg-slate-900/80 text-slate-200 px-2 py-0.5 rounded-md text-[10px] font-semibold">
+            Fallback Preview
+          </span>
+        )}
 
         {/* Badges Overlay */}
         <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-10">

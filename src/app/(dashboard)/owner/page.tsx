@@ -454,7 +454,7 @@ function OwnerDashboardContent() {
       fetch('/api/auth/logout', { method: 'POST' }),
       supabase.auth.signOut({ scope: 'local' }),
     ])
-    window.location.assign('/login?portal=owner')
+    router.replace('/login?portal=owner')
   }
 
   if (isInitializing) {
