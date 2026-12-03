@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from 'next/server'
-import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { createClient as createServiceSupabaseClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase/server'
 import { requireAuth } from '@/lib/security/authGuard.ts'
 import { enquirySchema } from '@/lib/validation/schemas.ts'
 
@@ -114,22 +115,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: insertErr.message }, { status: 500 })
     }
 
-    // Notify property owner non-blocking after response flush via Next.js after()
+    // Notify property owner non-blocking after response flush via Next.js after() (cookie-free service client)
     const senderName = authResult.context.profile.full_name || 'A customer'
-    after(async () => {
-      try {
-        const adminClient = await createAdminClient()
-        await adminClient.from('notifications').insert({
-          user_id: prop.owner_id,
-          title: 'New Property Inquiry',
-          message: `${senderName} sent an inquiry regarding "${prop.title}".`,
-          link: '/owner?tab=inquiries',
-          type: 'inquiry',
-        })
-      } catch {
-        // Non-fatal if service key unavailable
-      }
-    })
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
+    if (supabaseUrl && serviceKey) {
+      after(async () => {
+        try {
+          const adminClient = createServiceSupabaseClient(supabaseUrl, serviceKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          })
+          await adminClient.from('notifications').insert({
+            user_id: prop.owner_id,
+            title: 'New Property Inquiry',
+            message: `${senderName} sent an inquiry regarding "${prop.title}".`,
+            link: '/owner?tab=inquiries',
+            type: 'inquiry',
+          })
+        } catch {
+          // Non-fatal background notification error
+        }
+      })
+    }
 
     return NextResponse.json({ success: true, inquiry }, { status: 201 })
   } catch (err: unknown) {
