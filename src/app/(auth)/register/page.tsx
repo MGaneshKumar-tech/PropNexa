@@ -317,7 +317,7 @@ export default function RegisterPage() {
                 <AlertCircle className="w-12 h-12 text-amber-500 mx-auto" />
                 <h3 className="text-lg font-bold text-[#0F2D4A]">Account Created — Confirmation Pending in Supabase</h3>
                 <p className="text-xs text-gray-600 leading-relaxed max-w-sm mx-auto">
-                  Your account for <strong className="text-gray-900">{email}</strong> was created, and Supabase Auth currently requires email confirmation before issuing a session (your email is not verified yet). Open the link sent to your inbox, or turn OFF <strong>Confirm email</strong> in Supabase Dashboard → Authentication → Providers → Email for instant demo registration.
+                  Your account for <strong className="text-gray-900">{email}</strong> was created, and Supabase Auth currently requires email confirmation before issuing a session (your email is not verified yet). Open the link sent to your inbox, or turn OFF <strong>Confirm email</strong> in Supabase Dashboard → Authentication → Providers → Email for instant registration.
                 </p>
                 <div className="pt-2">
                   <Link

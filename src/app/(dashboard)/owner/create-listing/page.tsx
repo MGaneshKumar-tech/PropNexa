@@ -3,26 +3,28 @@
 import React, { useState, useEffect, Suspense } from 'react'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { 
-  Building2, 
-  MapPin, 
-  IndianRupee, 
-  CheckCircle2, 
-  Upload, 
-  ArrowLeft, 
-  ArrowRight, 
-  ShieldCheck, 
+import {
+  Building2,
+  MapPin,
+  IndianRupee,
+  CheckCircle2,
+  Upload,
+  ArrowLeft,
+  ShieldCheck,
   Sparkles,
-  FileCheck2,
   AlertCircle,
   Check,
-  Loader2
+  Loader2,
+  ChevronDown,
+  ChevronUp,
+  Save,
+  Send,
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Button, buttonVariants } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
+import { Card, CardContent } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { FileUpload } from '@/components/ui/FileUpload'
 import { createClient } from '@/lib/supabase/client'
@@ -36,7 +38,72 @@ import {
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
 import { usePortalSession } from '@/components/providers/PortalSessionProvider'
 
-function CreateListingWizard() {
+type CategoryKey = 'residential' | 'commercial' | 'land' | 'other'
+
+const SUBCATEGORIES_BY_CATEGORY: Record<CategoryKey, string[]> = {
+  residential: ['Apartment', 'Independent House', 'Villa', 'Studio'],
+  commercial: ['Commercial Shop', 'Office Space', 'Showroom', 'Warehouse'],
+  land: ['Residential Plot', 'Commercial Land', 'Agricultural Land'],
+  other: ['Warehouse', 'Farmhouse', 'Guest House'],
+}
+
+const AMENITIES_BY_CATEGORY: Record<string, string[]> = {
+  land: [
+    'DTCP Approved',
+    'CMDA Approved',
+    'RERA Registered',
+    'Main Road Access',
+    'Corner Plot',
+    'Compound Wall',
+    'Gated Layout',
+    '3-Phase Power',
+    'Borewell / Water Supply',
+  ],
+  commercial: [
+    'Main Road Access',
+    'Glass Facade',
+    'Customer Parking',
+    'Power Backup',
+    'Elevator / Lift',
+    'Central AC',
+    'CCTV Surveillance',
+    '3-Phase Power',
+    'Security Guard',
+  ],
+  warehouse: [
+    'Dock Levelers',
+    'Main Road Access',
+    'Heavy Floor Load',
+    '3-Phase High Tension',
+    'Fire NOC Ready',
+    'CCTV Surveillance',
+    'Security Guard',
+    'Turbo Ventilators',
+  ],
+  residential: [
+    'Covered Car Parking',
+    'Power Backup',
+    'Elevator / Lift',
+    'Security Guard',
+    'CCTV Surveillance',
+    '24/7 Water Supply',
+    'Garden / Lawn',
+    'Gated Community',
+    'Modular Kitchen',
+    'Air Conditioning',
+    'Gym / Fitness Room',
+    'Swimming Pool',
+  ],
+}
+
+const TITLE_PLACEHOLDERS: Record<string, string> = {
+  land: 'e.g. DTCP Approved 1800 sq.ft Residential Plot in Madurai',
+  commercial: 'e.g. Main Road Corner Commercial Shop with 20ft Frontage',
+  warehouse: 'e.g. Pre-Engineered Logistics Warehouse with 3 Loading Bays',
+  residential: 'e.g. Spacious 3BHK Independent House with Covered Car Parking',
+}
+
+function CreateListingFormContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const editId = searchParams?.get('edit')
@@ -44,12 +111,17 @@ function CreateListingWizard() {
   const hasServerOwnerSession = portalSession?.role === 'owner' && Boolean(portalSession.userId)
 
   const [isLoadingPage, setIsLoadingPage] = useState(!hasServerOwnerSession || Boolean(editId))
-  const [currentStep, setCurrentStep] = useState(1)
   const [submitted, setSubmitted] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [uploadStatusText, setUploadStatusText] = useState<string>('')
   const [createdPropertyId, setCreatedPropertyId] = useState<string | null>(null)
+  const [savedAsDraft, setSavedAsDraft] = useState(false)
+
+  // Progressive disclosure toggles (keeps form fast & uncluttered)
+  const [showExtraSpecs, setShowExtraSpecs] = useState(false)
+  const [showMediaExtras, setShowMediaExtras] = useState(false)
+  const [showVerificationSection, setShowVerificationSection] = useState(false)
 
   // Real file objects & existing DB media
   const [imageFiles, setImageFiles] = useState<Array<{ file: File; previewUrl: string }>>([])
@@ -62,17 +134,14 @@ function CreateListingWizard() {
     | { kind: 'new'; index: number }
     | null
   >(null)
-  const [existingVerificationStage, setExistingVerificationStage] = useState<string | null>(null)
-  const [existingStatus, setExistingStatus] = useState<string | null>(null)
-  const [savedAsDraft, setSavedAsDraft] = useState(false)
 
-  // OCR Analysis State
+  // OCR Analysis State (Optional)
   const [surveyNumber, setSurveyNumber] = useState('')
   const [ocrAnalysis, setOcrAnalysis] = useState<any | null>(null)
   const [isAnalyzingOcr, setIsAnalyzingOcr] = useState(false)
   const [ocrError, setOcrError] = useState<string | null>(null)
 
-  // AI Valuation State
+  // AI Valuation State (Optional)
   const [aiValuation, setAiValuation] = useState<{
     point: number
     min: number
@@ -83,12 +152,12 @@ function CreateListingWizard() {
   const [valuationError, setValuationError] = useState<string | null>(null)
   const [isCalculatingValuation, setIsCalculatingValuation] = useState(false)
 
-  // Form State (optional attributes remain blank unless explicitly supplied by the owner)
+  // Form State (optional attributes remain blank & save as NULL unless explicitly entered)
   const [formData, setFormData] = useState({
     title: '',
-    category: 'residential',
+    category: 'residential' as CategoryKey,
     sub_category: 'Apartment',
-    listing_type: 'rent',
+    listing_type: 'sale' as 'sale' | 'rent' | 'lease',
     description: '',
     address: '',
     locality: '',
@@ -112,11 +181,8 @@ function CreateListingWizard() {
     is_negotiable: false,
     lease_duration: '',
     amenities: [] as string[],
-    imagesUploaded: [] as string[],
-    documentsUploaded: [] as string[],
   })
 
-  // Verify owner role and load existing property data if in edit mode
   useEffect(() => {
     async function initAndLoadEdit() {
       if (hasServerOwnerSession && !editId) {
@@ -172,51 +238,50 @@ function CreateListingWizard() {
           return
         }
 
-        if (prop) {
-          setFormData({
-            title: prop.title || '',
-            category: prop.category || 'residential',
-            sub_category: prop.sub_category || 'Apartment',
-            listing_type: prop.listing_type || 'rent',
-            description: prop.description || '',
-            address: prop.address || '',
-            locality: prop.locality || '',
-            city: prop.city || '',
-            state: prop.state || '',
-            pincode: prop.pincode || '',
-            landmark: prop.landmark || '',
-            bedrooms: typeof prop.bedrooms === 'number' && prop.bedrooms > 0 ? String(prop.bedrooms) : '',
-            bathrooms: typeof prop.bathrooms === 'number' && prop.bathrooms > 0 ? String(prop.bathrooms) : '',
-            area_sqft: prop.area_sqft && prop.area_sqft > 0 ? String(prop.area_sqft) : '',
-            carpet_area: prop.carpet_area && prop.carpet_area > 0 ? String(prop.carpet_area) : '',
-            floor: prop.floor_number != null ? String(prop.floor_number) : '',
-            total_floors: prop.total_floors != null ? String(prop.total_floors) : '',
-            balconies: prop.balconies != null ? String(prop.balconies) : '',
-            furnishing: prop.furnishing || '',
-            parking: prop.parking || '',
-            building_age: prop.building_age || '',
-            price: prop.price ? String(prop.price) : '',
-            security_deposit: prop.security_deposit && Number(prop.security_deposit) > 0 ? String(prop.security_deposit) : '',
-            maintenance: prop.monthly_maintenance != null ? String(prop.monthly_maintenance) : '',
-            is_negotiable: Boolean(prop.is_negotiable),
-            lease_duration: prop.lease_duration || '',
-            amenities: Array.isArray(prop.amenities) ? prop.amenities : [],
-            imagesUploaded: [],
-            documentsUploaded: [],
-          })
-          setCreatedPropertyId(prop.id)
-          setExistingVerificationStage(prop.verification_stage || null)
-          setExistingStatus(prop.status || null)
+        const cat = (['residential', 'commercial', 'land', 'other'].includes(prop.category)
+          ? prop.category
+          : 'residential') as CategoryKey
 
-          if (imgs) {
-            const loadedPhotos = imgs.filter((m: any) => !isVideoUrl(m.image_url))
-            const loadedVideos = imgs.filter((m: any) => isVideoUrl(m.image_url))
-            setExistingImages(loadedPhotos)
-            setExistingVideos(loadedVideos)
-            const primaryPhoto = loadedPhotos.find((m: any) => m.is_primary) || loadedPhotos[0]
-            if (primaryPhoto) {
-              setCoverSelection({ kind: 'existing', id: primaryPhoto.id })
-            }
+        setFormData({
+          title: prop.title || '',
+          category: cat,
+          sub_category: prop.sub_category || SUBCATEGORIES_BY_CATEGORY[cat][0],
+          listing_type: (prop.listing_type || 'sale') as 'sale' | 'rent' | 'lease',
+          description: prop.description || '',
+          address: prop.address || '',
+          locality: prop.locality || '',
+          city: prop.city || '',
+          state: prop.state || '',
+          pincode: prop.pincode || '',
+          landmark: prop.landmark || '',
+          bedrooms: typeof prop.bedrooms === 'number' && prop.bedrooms > 0 ? String(prop.bedrooms) : '',
+          bathrooms: typeof prop.bathrooms === 'number' && prop.bathrooms > 0 ? String(prop.bathrooms) : '',
+          area_sqft: prop.area_sqft && prop.area_sqft > 0 ? String(prop.area_sqft) : '',
+          carpet_area: prop.carpet_area && prop.carpet_area > 0 ? String(prop.carpet_area) : '',
+          floor: prop.floor_number != null ? String(prop.floor_number) : '',
+          total_floors: prop.total_floors != null ? String(prop.total_floors) : '',
+          balconies: prop.balconies != null ? String(prop.balconies) : '',
+          furnishing: prop.furnishing || '',
+          parking: prop.parking || '',
+          building_age: prop.building_age || '',
+          price: prop.price ? String(prop.price) : '',
+          security_deposit: prop.security_deposit && Number(prop.security_deposit) > 0 ? String(prop.security_deposit) : '',
+          maintenance: prop.monthly_maintenance != null ? String(prop.monthly_maintenance) : '',
+          is_negotiable: Boolean(prop.is_negotiable),
+          lease_duration: prop.lease_duration || '',
+          amenities: Array.isArray(prop.amenities) ? prop.amenities : [],
+        })
+        setCreatedPropertyId(prop.id)
+
+        if (imgs) {
+          const loadedPhotos = imgs.filter((m: any) => !isVideoUrl(m.image_url))
+          const loadedVideos = imgs.filter((m: any) => isVideoUrl(m.image_url))
+          setExistingImages(loadedPhotos)
+          setExistingVideos(loadedVideos)
+          if (loadedVideos.length > 0) setShowMediaExtras(true)
+          const primaryPhoto = loadedPhotos.find((m: any) => m.is_primary) || loadedPhotos[0]
+          if (primaryPhoto) {
+            setCoverSelection({ kind: 'existing', id: primaryPhoto.id })
           }
         }
       } catch (err) {
@@ -229,7 +294,46 @@ function CreateListingWizard() {
     initAndLoadEdit()
   }, [editId, hasServerOwnerSession, portalSession, router])
 
-  const totalSteps = 8
+  const subLow = formData.sub_category.toLowerCase()
+  const isLandType = formData.category === 'land' || subLow.includes('plot') || subLow.includes('land')
+  const isWarehouseType = subLow.includes('warehouse')
+  const isShopType = subLow.includes('shop') || subLow.includes('showroom')
+  const isOfficeType = subLow.includes('office')
+  const isApartmentType = subLow.includes('apartment') || subLow.includes('studio')
+  const isHouseOrVilla =
+    !isLandType && !isWarehouseType && !isShopType && !isOfficeType && !isApartmentType
+
+  const amenityPool = isLandType
+    ? AMENITIES_BY_CATEGORY.land
+    : isWarehouseType
+    ? AMENITIES_BY_CATEGORY.warehouse
+    : formData.category === 'commercial'
+    ? AMENITIES_BY_CATEGORY.commercial
+    : AMENITIES_BY_CATEGORY.residential
+
+  const handleCategoryChange = (nextCategory: CategoryKey) => {
+    const nextDefaultSub = SUBCATEGORIES_BY_CATEGORY[nextCategory][0]
+    setFormData((prev) => ({
+      ...prev,
+      category: nextCategory,
+      sub_category: nextDefaultSub,
+      // Clear hidden residential specs when switching into land or commercial categories
+      ...(nextCategory === 'land'
+        ? { bedrooms: '', bathrooms: '', floor: '', total_floors: '', balconies: '', furnishing: '', parking: '', carpet_area: '', building_age: '', amenities: [] }
+        : nextCategory === 'commercial'
+        ? { bedrooms: '', balconies: '', amenities: [] }
+        : { amenities: [] }),
+    }))
+  }
+
+  const handleSubCategoryChange = (nextSub: string) => {
+    const nextLow = nextSub.toLowerCase()
+    setFormData((prev) => ({
+      ...prev,
+      sub_category: nextSub,
+      ...(nextLow.includes('warehouse') ? { bedrooms: '', balconies: '', furnishing: '' } : {}),
+    }))
+  }
 
   const toggleAmenity = (item: string) => {
     setFormData((prev) => {
@@ -243,19 +347,10 @@ function CreateListingWizard() {
     })
   }
 
-  const handleNext = () => {
-    if (currentStep < totalSteps) setCurrentStep(currentStep + 1)
-  }
-
-  const handlePrev = () => {
-    if (currentStep > 1) setCurrentStep(currentStep - 1)
-  }
-
   const handleSaveOrPublish = async (targetStatus: 'draft' | 'published') => {
     setSubmitError(null)
     setSavedAsDraft(targetStatus === 'draft')
 
-    // Strict client-side validation of required fields without fabricating fake defaults
     const cleanTitle = formData.title.trim()
     const cleanDesc = formData.description.trim()
     const cleanAddress = formData.address.trim()
@@ -265,24 +360,28 @@ function CreateListingWizard() {
     const numericPrice = parseFloat(formData.price)
 
     if (cleanTitle.length < 5) {
-      setSubmitError('Please enter a property title (at least 5 characters) in Step 1.')
-      return
-    }
-    if (cleanDesc.length < 20) {
-      setSubmitError('Please enter a property description (at least 20 characters) in Step 1.')
-      return
-    }
-    if (cleanAddress.length < 5 || cleanCity.length < 2 || cleanState.length < 2 || !/^[0-9]{5,10}$/.test(cleanPincode)) {
-      setSubmitError('Please complete Address, City, State, and a 5–10 digit Pincode in Step 2.')
+      setSubmitError('Please enter a Property Title (at least 5 characters).')
       return
     }
     if (isNaN(numericPrice) || numericPrice <= 0) {
-      setSubmitError('Please enter a valid positive asking price/rent in Step 4.')
+      setSubmitError('Please enter a valid positive asking Price / Rent.')
+      return
+    }
+    if (cleanAddress.length < 5 || cleanCity.length < 2 || cleanState.length < 2 || !/^[0-9]{5,10}$/.test(cleanPincode)) {
+      setSubmitError('Please enter Street Address, City, State, and a 5–10 digit Pincode.')
+      return
+    }
+    if (cleanDesc.length < 20) {
+      setSubmitError('Please write a short Property Description (at least 20 characters).')
+      return
+    }
+    if (targetStatus === 'published' && existingImages.length + imageFiles.length === 0) {
+      setSubmitError('Please upload at least 1 property photograph before publishing (or click "Save as Draft" to add photos later).')
       return
     }
 
     setIsSubmitting(true)
-    setUploadStatusText(targetStatus === 'draft' ? 'Saving draft to database...' : 'Publishing property listing...')
+    setUploadStatusText(targetStatus === 'draft' ? 'Saving draft...' : 'Publishing listing...')
 
     try {
       const supabase = createClient()
@@ -312,33 +411,29 @@ function CreateListingWizard() {
       }
 
       const numericArea = parseOptionalInt(formData.area_sqft)
-      const normalizedCategory = ['residential', 'commercial', 'land', 'other'].includes(formData.category)
-        ? formData.category
-        : 'other'
-
       const apiPayload = {
         ...(editId ? { id: editId } : {}),
         title: cleanTitle,
         description: cleanDesc,
-        category: normalizedCategory,
-        sub_category: formData.sub_category || 'Apartment',
-        listing_type: formData.listing_type || 'rent',
+        category: formData.category,
+        sub_category: formData.sub_category,
+        listing_type: formData.listing_type,
         price: numericPrice,
-        security_deposit: parseOptionalNum(formData.security_deposit),
+        security_deposit: formData.listing_type === 'sale' ? null : parseOptionalNum(formData.security_deposit),
         area_sqft: numericArea && numericArea > 0 ? numericArea : null,
-        carpet_area: parseOptionalInt(formData.carpet_area),
-        bedrooms: parseOptionalInt(formData.bedrooms),
-        bathrooms: parseOptionalInt(formData.bathrooms),
-        balconies: parseOptionalInt(formData.balconies),
-        floor_number: parseOptionalInt(formData.floor),
-        total_floors: parseOptionalInt(formData.total_floors),
-        furnishing: formData.furnishing || null,
+        carpet_area: isLandType ? null : parseOptionalInt(formData.carpet_area),
+        bedrooms: isLandType || formData.category === 'commercial' || isWarehouseType ? null : parseOptionalInt(formData.bedrooms),
+        bathrooms: isLandType ? null : parseOptionalInt(formData.bathrooms),
+        balconies: isLandType || formData.category === 'commercial' || isWarehouseType ? null : parseOptionalInt(formData.balconies),
+        floor_number: isLandType || isWarehouseType ? null : parseOptionalInt(formData.floor),
+        total_floors: isLandType || isWarehouseType ? null : parseOptionalInt(formData.total_floors),
+        furnishing: isLandType || isWarehouseType ? null : formData.furnishing || null,
         parking: formData.parking.trim() || null,
-        building_age: formData.building_age.trim() || null,
+        building_age: isLandType ? null : formData.building_age.trim() || null,
         landmark: formData.landmark.trim() || null,
         monthly_maintenance: parseOptionalNum(formData.maintenance),
         is_negotiable: Boolean(formData.is_negotiable),
-        lease_duration: formData.lease_duration.trim() || null,
+        lease_duration: formData.listing_type === 'sale' ? null : formData.lease_duration.trim() || null,
         address: cleanAddress,
         locality: formData.locality.trim(),
         city: cleanCity,
@@ -362,7 +457,6 @@ function CreateListingWizard() {
       const targetPropId: string = saveJson.property.id
       setCreatedPropertyId(targetPropId)
 
-      // Determine which image is selected as the cover photo
       const effectiveCover =
         coverSelection ||
         (existingImages.length > 0
@@ -371,7 +465,6 @@ function CreateListingWizard() {
           ? { kind: 'new' as const, index: 0 }
           : null)
 
-      // Reset existing cover flag before applying chosen cover if editing existing images
       if (editId && existingImages.length > 0) {
         const chosenExistingId = effectiveCover?.kind === 'existing' ? effectiveCover.id : null
         await Promise.all(
@@ -384,10 +477,9 @@ function CreateListingWizard() {
         )
       }
 
-      // Upload photos & videos concurrently and verify EVERY upload + DB insert
       if ((imageFiles.length > 0 || videoFiles.length > 0) && targetPropId) {
         setUploadStatusText(
-          `Uploading ${imageFiles.length} photo(s) and ${videoFiles.length} video(s) to storage...`
+          `Uploading ${imageFiles.length} photo(s)${videoFiles.length > 0 ? ` and ${videoFiles.length} video(s)` : ''}...`
         )
         const baseOrder = existingImages.length
 
@@ -431,9 +523,8 @@ function CreateListingWizard() {
         )
       }
 
-      // Upload private ownership documents and fail visibly on any upload error
       if (documentFiles.length > 0 && targetPropId) {
-        setUploadStatusText(`Uploading ${documentFiles.length} deed document(s) to private storage...`)
+        setUploadStatusText(`Uploading ${documentFiles.length} private deed document(s)...`)
         await Promise.all(
           documentFiles.map(async (file) => {
             const lowerName = file.name.toLowerCase()
@@ -464,9 +555,6 @@ function CreateListingWizard() {
         )
       }
 
-      // Public discovery (/api/properties) reads live database state cleanly without stale cache
-
-      // Insert verification review & owner notification concurrently
       await Promise.allSettled([
         supabase.from('verification_reviews').insert({
           property_id: targetPropId,
@@ -500,31 +588,15 @@ function CreateListingWizard() {
     }
   }
 
-
-  const availableAmenities = [
-    'Power Backup',
-    'Covered Car Parking',
-    'Security Guard',
-    'CCTV Surveillance',
-    'Elevator / Lift',
-    'Modular Kitchen',
-    'Air Conditioning',
-    '24/7 Water Supply',
-    'Gym / Fitness Room',
-    'Swimming Pool',
-    'Gated Community',
-    'Club House',
-  ]
-
   if (isLoadingPage) {
     return (
       <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
         <Header />
-        <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
-          <div className="h-32 rounded-3xl bg-slate-200/70 animate-pulse" />
+        <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
+          <div className="h-28 rounded-3xl bg-slate-200/70 animate-pulse" />
           <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
             <Loader2 className="w-4 h-4 animate-spin text-[#10B981]" />
-            <span>Loading Listing Editor...</span>
+            <span>Loading Listing Publisher...</span>
           </div>
           <div className="h-72 rounded-2xl bg-slate-200/60 animate-pulse" />
         </main>
@@ -537,732 +609,382 @@ function CreateListingWizard() {
     <div className="min-h-screen flex flex-col bg-[#FAFCFB]">
       <Header />
 
-      <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
-        
-        {/* Navigation Breadcrumb & Back Link */}
-        <div className="flex items-center justify-between">
+      <main className="flex-1 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
+        {/* Top Navigation Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Link href="/owner" className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-[#10B981] transition-colors">
             <ArrowLeft className="w-4 h-4" /> Back to Owner Dashboard
           </Link>
           <Badge variant="mint" className="gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" /> 5-Tier Verification Wizard
+            <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" /> Quick &amp; Conditional Publisher
           </Badge>
         </div>
 
         {!submitted ? (
           <div className="space-y-6">
-            
-            {/* Wizard Header & Progress Bar */}
-            <div className="bg-[#0F2D4A] text-white p-6 sm:p-8 rounded-3xl space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <h1 className="text-2xl sm:text-3xl font-extrabold text-white">List Your Property</h1>
-                  <p className="text-xs sm:text-sm text-slate-300">
-                    Step {currentStep} of {totalSteps}: {
-                      [
-                        'Basic Information',
-                        'Location Details',
-                        'Specifications & Layout',
-                        'Financials & Pricing',
-                        'Amenities & Facilities',
-                        'Property Photos',
-                        'Ownership Evidence Documents',
-                        'Review & Final Submission',
-                      ][currentStep - 1]
-                    }
-                  </p>
-                </div>
-                <div className="text-right">
-                  <span className="text-xs text-[#10B981] font-bold">Progress {Math.round((currentStep / totalSteps) * 100)}%</span>
-                </div>
-              </div>
-
-              {/* Progress bar */}
-              <div className="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
-                <div
-                  className="bg-[#10B981] h-full transition-all duration-300 rounded-full"
-                  style={{ width: `${(currentStep / totalSteps) * 100}%` }}
-                ></div>
-              </div>
-
-              {/* Step Pills */}
-              <div className="hidden md:grid grid-cols-8 gap-1 pt-2">
-                {Array.from({ length: totalSteps }).map((_, idx) => {
-                  const stepNum = idx + 1
-                  const isActive = stepNum === currentStep
-                  const isDone = stepNum < currentStep
-                  return (
-                    <button
-                      key={stepNum}
-                      onClick={() => setCurrentStep(stepNum)}
-                      className={`text-[10px] font-bold py-1.5 px-1 rounded-lg text-center transition-colors ${
-                        isActive
-                          ? 'bg-[#10B981] text-white'
-                          : isDone
-                          ? 'bg-slate-800 text-[#10B981]'
-                          : 'bg-slate-800/60 text-slate-400'
-                      }`}
-                    >
-                      Step {stepNum}
-                    </button>
-                  )
-                })}
-              </div>
+            {/* Compact Header Banner */}
+            <div className="bg-[#0F2D4A] text-white p-6 rounded-3xl space-y-1.5">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+                {editId ? 'Edit Property Listing' : 'Publish a Property'}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-300">
+                Complete only the essential details below and add a photo to publish immediately. Category-specific optional details adapt automatically.
+              </p>
             </div>
 
-            {/* Form Step Cards */}
+            {/* SECTION 1: ESSENTIAL INFORMATION */}
             <Card className="shadow-xs border-gray-200">
-              <CardContent className="p-6 sm:p-8 space-y-6">
-                
-                {/* STEP 1: Basic Information */}
-                {currentStep === 1 && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <h2 className="text-lg font-bold text-[#0F2D4A] flex items-center gap-2 border-b border-gray-100 pb-3">
-                      <Building2 className="w-5 h-5 text-[#10B981]" /> 1. Basic Property Information
-                    </h2>
+              <CardContent className="p-5 sm:p-7 space-y-5">
+                <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                  <h2 className="text-base sm:text-lg font-extrabold text-[#0F2D4A] flex items-center gap-2">
+                    <Building2 className="w-5 h-5 text-[#10B981]" /> 1. Essential Property Details
+                  </h2>
+                  <span className="text-[11px] font-bold text-[#10B981] bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                    Required
+                  </span>
+                </div>
 
-                    <div className="space-y-4">
-                      <div>
-                        <Input
-                          label="Property Title"
-                          placeholder="e.g. Modern 3BHK Luxury Apartment with Sea View"
-                          value={formData.title}
-                          onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                          required
-                        />
-                      </div>
+                <Input
+                  label="Property Title"
+                  placeholder={TITLE_PLACEHOLDERS[formData.category] || TITLE_PLACEHOLDERS.residential}
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  required
+                />
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
-                            Category
-                          </label>
-                          <select
-                            value={formData.category}
-                            onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                            className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
-                          >
-                            <option value="residential">Residential</option>
-                            <option value="commercial">Commercial</option>
-                            <option value="land">Land &amp; Plots</option>
-                            <option value="other">Other (Industrial / Warehouse)</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
-                            Sub-Category
-                          </label>
-                          <select
-                            value={formData.sub_category}
-                            onChange={(e) => setFormData({ ...formData, sub_category: e.target.value })}
-                            className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
-                          >
-                            <option value="Apartment">Apartment / Flat</option>
-                            <option value="House">Independent House / Villa</option>
-                            <option value="Office">Commercial Office Space</option>
-                            <option value="Shop">Retail Shop</option>
-                            <option value="Plot">Residential Plot</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
-                            Listing Type
-                          </label>
-                          <select
-                            value={formData.listing_type}
-                            onChange={(e) => setFormData({ ...formData, listing_type: e.target.value })}
-                            className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
-                          >
-                            <option value="rent">For Rent</option>
-                            <option value="lease">Long-term Lease</option>
-                            <option value="sale">For Sale</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
-                          Property Description
-                        </label>
-                        <textarea
-                          rows={4}
-                          value={formData.description}
-                          onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                          placeholder="Provide detailed description regarding ventilation, locality, fittings, accessibility..."
-                          className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
-                        ></textarea>
-                      </div>
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                      Category <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={formData.category}
+                      onChange={(e) => handleCategoryChange(e.target.value as CategoryKey)}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                    >
+                      <option value="residential">Residential</option>
+                      <option value="commercial">Commercial</option>
+                      <option value="land">Land &amp; Plots</option>
+                      <option value="other">Other (Warehouse / Farm)</option>
+                    </select>
                   </div>
-                )}
 
-                {/* STEP 2: Location Details */}
-                {currentStep === 2 && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <h2 className="text-lg font-bold text-[#0F2D4A] flex items-center gap-2 border-b border-gray-100 pb-3">
-                      <MapPin className="w-5 h-5 text-[#10B981]" /> 2. Property Location & Address
-                    </h2>
-
-                    <div className="space-y-4">
-                      <div>
-                        <Input
-                          label="Street Address / Door No."
-                          placeholder="Door No 45, 2nd Main Road"
-                          value={formData.address}
-                          onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                          required
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <Input
-                            label="Locality / Neighborhood (Optional)"
-                            placeholder="e.g. Adyar, Whitefield, Indiranagar"
-                            value={formData.locality}
-                            onChange={(e) => setFormData({ ...formData, locality: e.target.value })}
-                          />
-                        </div>
-                        <div>
-                          <Input
-                            label="City"
-                            placeholder="e.g. Chennai"
-                            value={formData.city}
-                            onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <Input
-                            label="State"
-                            placeholder="e.g. Tamil Nadu"
-                            value={formData.state}
-                            onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                            required
-                          />
-                        </div>
-                        <div>
-                          <Input
-                            label="Pincode"
-                            placeholder="e.g. 600020"
-                            value={formData.pincode}
-                            onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <Input
-                          label="Landmark (Optional)"
-                          placeholder="Near Adyar Signal / Opp. City Hospital"
-                          value={formData.landmark}
-                          onChange={(e) => setFormData({ ...formData, landmark: e.target.value })}
-                        />
-                      </div>
-                    </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                      Property Type <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={formData.sub_category}
+                      onChange={(e) => handleSubCategoryChange(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                    >
+                      {SUBCATEGORIES_BY_CATEGORY[formData.category].map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                )}
 
-                {/* STEP 3: Specifications */}
-                {currentStep === 3 && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <h2 className="text-lg font-bold text-[#0F2D4A] flex items-center gap-2 border-b border-gray-100 pb-3">
-                      <Building2 className="w-5 h-5 text-[#10B981]" /> 3. Property Specifications & Layout
-                    </h2>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div>
-                        <Input
-                          label="Super Built-up Area (Sq.Ft) (Optional)"
-                          type="number"
-                          min="1"
-                          placeholder="Leave blank if not specified"
-                          value={formData.area_sqft}
-                          onChange={(e) => setFormData({ ...formData, area_sqft: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <Input
-                          label="Carpet Area (Sq.Ft) (Optional)"
-                          type="number"
-                          min="1"
-                          placeholder="Leave blank if not specified"
-                          value={formData.carpet_area}
-                          onChange={(e) => setFormData({ ...formData, carpet_area: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
-                          Furnishing Status (Optional)
-                        </label>
-                        <select
-                          value={formData.furnishing}
-                          onChange={(e) => setFormData({ ...formData, furnishing: e.target.value })}
-                          className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
-                        >
-                          <option value="">Not Specified (Optional)</option>
-                          <option value="unfurnished">Unfurnished</option>
-                          <option value="semi-furnished">Semi-Furnished</option>
-                          <option value="fully-furnished">Fully Furnished</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {formData.category === 'residential' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2">
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
-                            Bedrooms (Optional)
-                          </label>
-                          <select
-                            value={formData.bedrooms}
-                            onChange={(e) => setFormData({ ...formData, bedrooms: e.target.value })}
-                            className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
-                          >
-                            <option value="">Not Specified (Optional)</option>
-                            <option value="1">1 BHK</option>
-                            <option value="2">2 BHK</option>
-                            <option value="3">3 BHK</option>
-                            <option value="4">4+ BHK</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
-                            Bathrooms (Optional)
-                          </label>
-                          <select
-                            value={formData.bathrooms}
-                            onChange={(e) => setFormData({ ...formData, bathrooms: e.target.value })}
-                            className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
-                          >
-                            <option value="">Not Specified (Optional)</option>
-                            <option value="1">1</option>
-                            <option value="2">2</option>
-                            <option value="3">3</option>
-                            <option value="4">4+</option>
-                          </select>
-                        </div>
-                        <div>
-                          <Input
-                            label="Floor No. (Optional)"
-                            type="number"
-                            min="0"
-                            placeholder="e.g. 2"
-                            value={formData.floor}
-                            onChange={(e) => setFormData({ ...formData, floor: e.target.value })}
-                          />
-                        </div>
-                        <div>
-                          <Input
-                            label="Total Floors (Optional)"
-                            type="number"
-                            min="1"
-                            placeholder="e.g. 5"
-                            value={formData.total_floors}
-                            onChange={(e) => setFormData({ ...formData, total_floors: e.target.value })}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                      <div>
-                        <Input
-                          label="Balconies (Optional)"
-                          type="number"
-                          min="0"
-                          placeholder="Leave blank if none"
-                          value={formData.balconies}
-                          onChange={(e) => setFormData({ ...formData, balconies: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <Input
-                          label="Parking (Optional)"
-                          placeholder="e.g. 1 Covered Car Slot"
-                          value={formData.parking}
-                          onChange={(e) => setFormData({ ...formData, parking: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <Input
-                          label="Building Age (Optional)"
-                          placeholder="e.g. New / 3 Years"
-                          value={formData.building_age}
-                          onChange={(e) => setFormData({ ...formData, building_age: e.target.value })}
-                        />
-                      </div>
-                    </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                      Deal Type <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={formData.listing_type}
+                      onChange={(e) => setFormData({ ...formData, listing_type: e.target.value as 'sale' | 'rent' | 'lease' })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                    >
+                      <option value="sale">For Sale</option>
+                      <option value="rent">For Rent</option>
+                      <option value="lease">Long-term Lease</option>
+                    </select>
                   </div>
-                )}
+                </div>
 
-                {/* STEP 4: Pricing */}
-                {currentStep === 4 && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <h2 className="text-lg font-bold text-[#0F2D4A] flex items-center gap-2 border-b border-gray-100 pb-3">
-                      <IndianRupee className="w-5 h-5 text-[#10B981]" /> 4. Financials & Pricing Structure
-                    </h2>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div>
-                        <Input
-                          label={formData.listing_type === 'rent' ? 'Monthly Rent (₹)' : formData.listing_type === 'lease' ? 'Lease Amount / mo (₹)' : 'Expected Sale Price (₹)'}
-                          placeholder="e.g. 45000"
-                          value={formData.price}
-                          onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                          required
-                        />
-                      </div>
-                      <div>
-                        <Input
-                          label="Security Deposit (₹)"
-                          placeholder="e.g. 150000"
-                          value={formData.security_deposit}
-                          onChange={(e) => setFormData({ ...formData, security_deposit: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <Input
-                          label="Monthly Maintenance (₹) (Optional)"
-                          type="number"
-                          min="0"
-                          placeholder="Leave blank if none"
-                          value={formData.maintenance}
-                          onChange={(e) => setFormData({ ...formData, maintenance: e.target.value })}
-                        />
-                      </div>
-                    </div>
-
-                    {formData.listing_type !== 'sale' && (
-                      <div>
-                        <Input
-                          label="Lease / Rental Tenure (Optional)"
-                          placeholder="e.g. 11 Months, 24 Months"
-                          value={formData.lease_duration}
-                          onChange={(e) => setFormData({ ...formData, lease_duration: e.target.value })}
-                        />
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-3 bg-slate-50 p-4 rounded-xl border border-gray-200">
+                {/* Price + Optional Negotiable / Deposit */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                  <Input
+                    label={
+                      formData.listing_type === 'rent'
+                        ? 'Monthly Rent (₹) *'
+                        : formData.listing_type === 'lease'
+                        ? 'Annual / Lease Amount (₹) *'
+                        : 'Expected Sale Price (₹) *'
+                    }
+                    type="number"
+                    min="1"
+                    placeholder={formData.listing_type === 'sale' ? 'e.g. 4500000' : 'e.g. 22000'}
+                    value={formData.price}
+                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    required
+                  />
+                  {formData.listing_type !== 'sale' ? (
+                    <Input
+                      label="Security Deposit (₹) (Optional)"
+                      type="number"
+                      min="0"
+                      placeholder="e.g. 100000"
+                      value={formData.security_deposit}
+                      onChange={(e) => setFormData({ ...formData, security_deposit: e.target.value })}
+                    />
+                  ) : (
+                    <div className="pt-6 flex items-center gap-2.5">
                       <input
                         type="checkbox"
-                        id="negotiable"
+                        id="negotiable-inline"
                         checked={formData.is_negotiable}
                         onChange={(e) => setFormData({ ...formData, is_negotiable: e.target.checked })}
                         className="w-4 h-4 text-[#10B981] focus:ring-[#10B981] rounded"
                       />
-                      <label htmlFor="negotiable" className="text-xs font-semibold text-gray-700 cursor-pointer">
-                        Price is open to reasonable negotiation for customers and buyers
+                      <label htmlFor="negotiable-inline" className="text-xs font-semibold text-gray-700 cursor-pointer">
+                        Price is open to negotiation (Optional)
                       </label>
                     </div>
+                  )}
+                </div>
 
-                    {/* Algorithmic Pricing Benchmark Box */}
-                    <div className="bg-[#0F2D4A] text-white p-5 rounded-2xl border border-slate-800 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-[#10B981]" />
-                          <h4 className="font-extrabold text-sm text-white">Algorithmic Pricing Benchmark (MCDM Decisional Baseline)</h4>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          disabled={isCalculatingValuation}
-                          onClick={async () => {
-                            const areaVal = Number(formData.area_sqft)
-                            if (!formData.area_sqft.trim() || Number.isNaN(areaVal) || areaVal <= 0) {
-                              setValuationError('Enter a valid Built-up Area (sq.ft) in Step 3 before calculating a price benchmark.')
-                              return
-                            }
-                            setValuationError(null)
-                            setIsCalculatingValuation(true)
-                            try {
-                              const res = await fetch('/api/ml/predict-rent', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                  area_sqft: areaVal,
-                                  bedrooms: Number(formData.bedrooms) || 0,
-                                  bathrooms: Number(formData.bathrooms) || 0,
-                                  city: formData.city.trim() || 'Chennai',
-                                  category: formData.category,
-                                  transaction_type: formData.listing_type,
-                                  amenities_count: formData.amenities.length,
-                                }),
-                              })
-                              if (res.ok) {
-                                const data = await res.json()
-                                setAiValuation({
-                                  point: data.estimated_rent_point || Math.round((data.estimated_rent_min + data.estimated_rent_max) / 2),
-                                  min: data.estimated_rent_min,
-                                  max: data.estimated_rent_max,
-                                  confidence: data.confidence_score || 0.88,
-                                  factors: data.explanatory_factors || [],
-                                })
-                              } else {
-                                const errData = await res.json().catch(() => ({}))
-                                setValuationError(errData.error || 'Unable to calculate benchmark for current inputs.')
-                              }
-                            } catch (err) {
-                              console.error('Valuation error:', err)
-                              setValuationError('Network error calculating benchmark.')
-                            } finally {
-                              setIsCalculatingValuation(false)
-                            }
-                          }}
-                          className="font-bold text-xs"
-                        >
-                          {isCalculatingValuation ? 'Calculating...' : 'Calculate Fair Price'}
-                        </Button>
-                      </div>
-
-                      {valuationError && (
-                        <div className="p-2.5 bg-amber-500/20 border border-amber-400/40 rounded-xl text-[11px] text-amber-100">
-                          {valuationError}
-                        </div>
-                      )}
-
-                      {aiValuation ? (
-                        <div className="space-y-3 pt-1">
-                          <div className="flex items-baseline justify-between bg-slate-800/80 p-3 rounded-xl border border-slate-700">
-                            <div>
-                              <span className="text-[11px] text-slate-300 block">Suggested Valuation Band:</span>
-                              <span className="text-xl font-extrabold text-[#10B981]">
-                                ₹ {aiValuation.min.toLocaleString('en-IN')} – ₹ {aiValuation.max.toLocaleString('en-IN')}
-                              </span>
-                            </div>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="font-bold text-xs bg-white text-[#0F2D4A] hover:bg-slate-100"
-                              onClick={() => setFormData({ ...formData, price: String(aiValuation.point) })}
-                            >
-                              Apply ₹ {aiValuation.point.toLocaleString('en-IN')}
-                            </Button>
-                          </div>
-                          <ul className="text-[11px] text-slate-300 space-y-1">
-                            {aiValuation.factors.slice(0, 3).map((f, i) => (
-                              <li key={i} className="flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] inline-block shrink-0" />
-                                <span>{f}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ) : (
-                        <p className="text-[11px] text-slate-300">
-                          Click above to evaluate municipal location rates, sqft density, and BHK distribution to estimate an optimal asking price.
-                        </p>
-                      )}
-                    </div>
+                {/* Location */}
+                <div className="pt-2 border-t border-gray-100 space-y-4">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F2D4A]">
+                    <MapPin className="w-4 h-4 text-[#10B981]" /> Property Location
                   </div>
-                )}
 
-                {/* STEP 5: Amenities */}
-                {currentStep === 5 && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <h2 className="text-lg font-bold text-[#0F2D4A] flex items-center gap-2 border-b border-gray-100 pb-3">
-                      <Sparkles className="w-5 h-5 text-[#10B981]" /> 5. Amenities & Feature Checklist
-                    </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="Street / Plot Address *"
+                      placeholder={isLandType ? 'e.g. Plot 14, NH Bypass Extension' : 'e.g. Door No 45, 2nd Main Road'}
+                      value={formData.address}
+                      onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                      required
+                    />
+                    <Input
+                      label="Locality / Area (Optional)"
+                      placeholder="e.g. Anna Nagar, Adyar, Saravanampatti"
+                      value={formData.locality}
+                      onChange={(e) => setFormData({ ...formData, locality: e.target.value })}
+                    />
+                  </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                      {availableAmenities.map((item) => {
-                        const isSelected = formData.amenities.includes(item)
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <Input
+                      label="City *"
+                      placeholder="e.g. Chennai"
+                      value={formData.city}
+                      onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                      required
+                    />
+                    <Input
+                      label="State *"
+                      placeholder="e.g. Tamil Nadu"
+                      value={formData.state}
+                      onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                      required
+                    />
+                    <Input
+                      label="Pincode *"
+                      placeholder="e.g. 600020"
+                      value={formData.pincode}
+                      onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Short Description */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                      Short Property Description <span className="text-rose-500">*</span>
+                    </label>
+                    <span className={`text-[11px] font-semibold ${formData.description.trim().length >= 20 ? 'text-[#10B981]' : 'text-gray-400'}`}>
+                      {formData.description.trim().length} / 20+ chars
+                    </span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    placeholder={
+                      isLandType
+                        ? 'Describe road width, boundary fencing, facing, and nearby transit or schools...'
+                        : 'Briefly highlight ventilation, nearby transit, facing, or key features...'
+                    }
+                    className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* SECTION 2: PROPERTY PHOTOGRAPHS (REQUIRED TO PUBLISH, OPTIONAL VIDEO) */}
+            <Card className="shadow-xs border-gray-200">
+              <CardContent className="p-5 sm:p-7 space-y-5">
+                <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                  <h2 className="text-base sm:text-lg font-extrabold text-[#0F2D4A] flex items-center gap-2">
+                    <Upload className="w-5 h-5 text-[#10B981]" /> 2. Property Photographs
+                  </h2>
+                  <span className="text-[11px] font-bold text-[#10B981] bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                    Min 1 Photo to Publish
+                  </span>
+                </div>
+
+                <FileUpload
+                  label="Upload Property Photos"
+                  accept=".jpg,.jpeg,.png,.webp"
+                  multiple={true}
+                  maxSizeMB={5}
+                  helperText="JPG, PNG, or WEBP up to 5MB each. First photo is auto-set as cover (change anytime below)."
+                  onFilesSelected={(files) => {
+                    const wrapped = files.map((file) => ({
+                      file,
+                      previewUrl: URL.createObjectURL(file),
+                    }))
+                    setImageFiles((prev) => {
+                      const next = [...prev, ...wrapped]
+                      if (!coverSelection && existingImages.length === 0 && next.length > 0) {
+                        setCoverSelection({ kind: 'new', index: 0 })
+                      }
+                      return next
+                    })
+                  }}
+                  onFileRemove={(idx) => {
+                    setImageFiles((prev) => {
+                      const removed = prev[idx]
+                      if (removed) URL.revokeObjectURL(removed.previewUrl)
+                      const next = prev.filter((_, i) => i !== idx)
+                      if (coverSelection?.kind === 'new') {
+                        if (coverSelection.index === idx) {
+                          if (existingImages.length > 0) {
+                            setCoverSelection({ kind: 'existing', id: existingImages[0].id })
+                          } else if (next.length > 0) {
+                            setCoverSelection({ kind: 'new', index: 0 })
+                          } else {
+                            setCoverSelection(null)
+                          }
+                        } else if (coverSelection.index > idx) {
+                          setCoverSelection({ kind: 'new', index: coverSelection.index - 1 })
+                        }
+                      }
+                      return next
+                    })
+                  }}
+                />
+
+                {(existingImages.length > 0 || imageFiles.length > 0) && (
+                  <div className="space-y-2 pt-1">
+                    <span className="text-xs font-bold text-[#0F2D4A] block">
+                      Uploaded Photos ({existingImages.length + imageFiles.length})
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {existingImages.map((img) => {
+                        const isCover =
+                          coverSelection?.kind === 'existing'
+                            ? coverSelection.id === img.id
+                            : !coverSelection && existingImages[0]?.id === img.id
                         return (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() => toggleAmenity(item)}
-                            className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all ${
-                              isSelected
-                                ? 'bg-emerald-50 border-[#10B981] text-[#0F2D4A] shadow-2xs'
-                                : 'bg-white border-gray-200 text-gray-600 hover:bg-slate-50'
+                          <div
+                            key={img.id}
+                            className={`relative rounded-xl overflow-hidden border-2 aspect-video bg-slate-100 ${
+                              isCover ? 'border-[#10B981] ring-2 ring-[#10B981]/30' : 'border-gray-200'
                             }`}
                           >
-                            <span>{item}</span>
-                            {isSelected && <Check className="w-4 h-4 text-[#10B981]" />}
-                          </button>
+                            <img src={img.image_url} alt="Uploaded property photo" className="w-full h-full object-cover" />
+                            {isCover ? (
+                              <span className="absolute top-1.5 left-1.5 bg-[#10B981] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs">
+                                Cover
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setCoverSelection({ kind: 'existing', id: img.id })}
+                                className="absolute top-1.5 left-1.5 bg-[#0F2D4A]/85 text-white text-[10px] font-bold px-2 py-0.5 rounded-md hover:bg-[#10B981] cursor-pointer"
+                              >
+                                Set Cover
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const supabase = createClient()
+                                const { error: delErr } = await supabase
+                                  .from('property_images')
+                                  .delete()
+                                  .eq('id', img.id)
+                                if (delErr) {
+                                  setSubmitError(`Failed to delete photo: ${delErr.message}`)
+                                  return
+                                }
+                                await deletePropertyMediaObject(img.image_url)
+                                setExistingImages((prev) => {
+                                  const next = prev.filter((item) => item.id !== img.id)
+                                  if (coverSelection?.kind === 'existing' && coverSelection.id === img.id) {
+                                    if (next.length > 0) setCoverSelection({ kind: 'existing', id: next[0].id })
+                                    else if (imageFiles.length > 0) setCoverSelection({ kind: 'new', index: 0 })
+                                    else setCoverSelection(null)
+                                  }
+                                  return next
+                                })
+                              }}
+                              className="absolute top-1.5 right-1.5 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs hover:bg-rose-700 cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        )
+                      })}
+
+                      {imageFiles.map((item, idx) => {
+                        const isCover =
+                          coverSelection?.kind === 'new'
+                            ? coverSelection.index === idx
+                            : !coverSelection && existingImages.length === 0 && idx === 0
+                        return (
+                          <div
+                            key={`new-img-${idx}`}
+                            className={`relative rounded-xl overflow-hidden border-2 aspect-video bg-slate-100 ${
+                              isCover ? 'border-[#10B981] ring-2 ring-[#10B981]/30' : 'border-gray-200'
+                            }`}
+                          >
+                            <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
+                            {isCover ? (
+                              <span className="absolute top-1.5 left-1.5 bg-[#10B981] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs">
+                                Cover
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setCoverSelection({ kind: 'new', index: idx })}
+                                className="absolute top-1.5 left-1.5 bg-[#0F2D4A]/85 text-white text-[10px] font-bold px-2 py-0.5 rounded-md hover:bg-[#10B981] cursor-pointer"
+                              >
+                                Set Cover
+                              </button>
+                            )}
+                          </div>
                         )
                       })}
                     </div>
                   </div>
                 )}
 
-                {/* STEP 6: Photos & Walkthrough Videos Upload */}
-                {currentStep === 6 && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <h2 className="text-lg font-bold text-[#0F2D4A] flex items-center gap-2 border-b border-gray-100 pb-3">
-                      <Upload className="w-5 h-5 text-[#10B981]" /> 6. Property Photos, Cover Selection &amp; Videos
-                    </h2>
+                {/* Collapsible Walkthrough Videos */}
+                <div className="pt-2 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowMediaExtras((prev) => !prev)}
+                    className="flex items-center justify-between w-full text-xs font-bold text-[#0F2D4A] hover:text-[#10B981] cursor-pointer"
+                  >
+                    <span>+ Add Walkthrough Videos (Optional)</span>
+                    {showMediaExtras ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </button>
 
-                    <div className="space-y-3">
+                  {showMediaExtras && (
+                    <div className="mt-4 space-y-3">
                       <FileUpload
-                        label="Upload Property Photos (Exterior, Living Room, Bedrooms, Kitchen)"
-                        accept=".jpg,.jpeg,.png,.webp"
-                        multiple={true}
-                        maxSizeMB={5}
-                        helperText="JPG, PNG, or WEBP up to 5MB each. Select your preferred Cover Photo below."
-                        onFilesSelected={(files) => {
-                          const wrapped = files.map((file) => ({
-                            file,
-                            previewUrl: URL.createObjectURL(file),
-                          }))
-                          setImageFiles((prev) => {
-                            const next = [...prev, ...wrapped]
-                            if (!coverSelection && existingImages.length === 0 && next.length > 0) {
-                              setCoverSelection({ kind: 'new', index: 0 })
-                            }
-                            return next
-                          })
-                          const names = files.map((f) => f.name)
-                          setFormData((prev) => ({
-                            ...prev,
-                            imagesUploaded: [...prev.imagesUploaded, ...names],
-                          }))
-                        }}
-                        onFileRemove={(idx) => {
-                          setImageFiles((prev) => {
-                            const removed = prev[idx]
-                            if (removed) URL.revokeObjectURL(removed.previewUrl)
-                            const next = prev.filter((_, i) => i !== idx)
-                            if (coverSelection?.kind === 'new') {
-                              if (coverSelection.index === idx) {
-                                if (existingImages.length > 0) {
-                                  setCoverSelection({ kind: 'existing', id: existingImages[0].id })
-                                } else if (next.length > 0) {
-                                  setCoverSelection({ kind: 'new', index: 0 })
-                                } else {
-                                  setCoverSelection(null)
-                                }
-                              } else if (coverSelection.index > idx) {
-                                setCoverSelection({ kind: 'new', index: coverSelection.index - 1 })
-                              }
-                            }
-                            return next
-                          })
-                          setFormData((prev) => ({
-                            ...prev,
-                            imagesUploaded: prev.imagesUploaded.filter((_, i) => i !== idx),
-                          }))
-                        }}
-                      />
-
-                      {(existingImages.length > 0 || imageFiles.length > 0) && (
-                        <div className="space-y-2 pt-2">
-                          <span className="text-xs font-bold text-[#0F2D4A] block">
-                            Photo Gallery &amp; Cover Photo Selection ({existingImages.length + imageFiles.length} total)
-                          </span>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            {existingImages.map((img) => {
-                              const isCover =
-                                coverSelection?.kind === 'existing'
-                                  ? coverSelection.id === img.id
-                                  : !coverSelection && existingImages[0]?.id === img.id
-                              return (
-                                <div
-                                  key={img.id}
-                                  className={`relative rounded-xl overflow-hidden border-2 aspect-video bg-slate-100 ${
-                                    isCover ? 'border-[#10B981] ring-2 ring-[#10B981]/30' : 'border-gray-200'
-                                  }`}
-                                >
-                                  <img src={img.image_url} alt="Uploaded property photo" className="w-full h-full object-cover" />
-                                  {isCover ? (
-                                    <span className="absolute top-1.5 left-1.5 bg-[#10B981] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs">
-                                      Cover Photo
-                                    </span>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => setCoverSelection({ kind: 'existing', id: img.id })}
-                                      className="absolute top-1.5 left-1.5 bg-[#0F2D4A]/85 text-white text-[10px] font-bold px-2 py-0.5 rounded-md hover:bg-[#10B981] cursor-pointer"
-                                    >
-                                      Set as Cover
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      const supabase = createClient()
-                                      const { error: delErr } = await supabase
-                                        .from('property_images')
-                                        .delete()
-                                        .eq('id', img.id)
-                                      if (delErr) {
-                                        setSubmitError(`Failed to delete photo: ${delErr.message}`)
-                                        return
-                                      }
-                                      await deletePropertyMediaObject(img.image_url)
-                                      setExistingImages((prev) => {
-                                        const next = prev.filter((item) => item.id !== img.id)
-                                        if (coverSelection?.kind === 'existing' && coverSelection.id === img.id) {
-                                          if (next.length > 0) setCoverSelection({ kind: 'existing', id: next[0].id })
-                                          else if (imageFiles.length > 0) setCoverSelection({ kind: 'new', index: 0 })
-                                          else setCoverSelection(null)
-                                        }
-                                        return next
-                                      })
-                                    }}
-                                    className="absolute top-1.5 right-1.5 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs hover:bg-rose-700 cursor-pointer"
-                                  >
-                                    Remove
-                                  </button>
-                                </div>
-                              )
-                            })}
-
-                            {imageFiles.map((item, idx) => {
-                              const isCover =
-                                coverSelection?.kind === 'new'
-                                  ? coverSelection.index === idx
-                                  : !coverSelection && existingImages.length === 0 && idx === 0
-                              return (
-                                <div
-                                  key={`new-img-${idx}`}
-                                  className={`relative rounded-xl overflow-hidden border-2 aspect-video bg-slate-100 ${
-                                    isCover ? 'border-[#10B981] ring-2 ring-[#10B981]/30' : 'border-gray-200'
-                                  }`}
-                                >
-                                  <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
-                                  {isCover ? (
-                                    <span className="absolute top-1.5 left-1.5 bg-[#10B981] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs">
-                                      Cover Photo
-                                    </span>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => setCoverSelection({ kind: 'new', index: idx })}
-                                      className="absolute top-1.5 left-1.5 bg-[#0F2D4A]/85 text-white text-[10px] font-bold px-2 py-0.5 rounded-md hover:bg-[#10B981] cursor-pointer"
-                                    >
-                                      Set as Cover
-                                    </button>
-                                  )}
-                                  <span className="absolute bottom-1.5 left-1.5 bg-black/60 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded">
-                                    Ready
-                                  </span>
-                                </div>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Walkthrough Videos Section */}
-                    <div className="pt-4 border-t border-gray-100 space-y-3">
-                      <FileUpload
-                        label="Upload Walkthrough Videos (Optional)"
+                        label="Walkthrough Videos (Optional)"
                         accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime"
                         multiple={true}
                         maxSizeMB={25}
-                        helperText="MP4, WEBM, or MOV walkthrough clips up to 25MB each."
+                        helperText="MP4, WEBM, or MOV clips up to 25MB each."
                         onFilesSelected={(files) => {
                           const wrapped = files.map((file) => ({
                             file,
@@ -1283,15 +1005,12 @@ function CreateListingWizard() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                           {existingVideos.map((vid) => (
                             <div key={vid.id} className="relative rounded-xl overflow-hidden border border-gray-200 bg-slate-900">
-                              <video src={vid.image_url} controls preload="metadata" className="w-full h-44 object-cover" />
+                              <video src={vid.image_url} controls preload="metadata" className="w-full h-40 object-cover" />
                               <button
                                 type="button"
                                 onClick={async () => {
                                   const supabase = createClient()
-                                  const { error: delErr } = await supabase
-                                    .from('property_images')
-                                    .delete()
-                                    .eq('id', vid.id)
+                                  const { error: delErr } = await supabase.from('property_images').delete().eq('id', vid.id)
                                   if (delErr) {
                                     setSubmitError(`Failed to delete video: ${delErr.message}`)
                                     return
@@ -1299,7 +1018,7 @@ function CreateListingWizard() {
                                   await deletePropertyMediaObject(vid.image_url)
                                   setExistingVideos((prev) => prev.filter((item) => item.id !== vid.id))
                                 }}
-                                className="absolute top-2 right-2 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs hover:bg-rose-700 cursor-pointer"
+                                className="absolute top-2 right-2 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md cursor-pointer"
                               >
                                 Remove Video
                               </button>
@@ -1307,7 +1026,7 @@ function CreateListingWizard() {
                           ))}
                           {videoFiles.map((item, idx) => (
                             <div key={`new-vid-${idx}`} className="relative rounded-xl overflow-hidden border border-emerald-200 bg-slate-900">
-                              <video src={item.previewUrl} controls preload="metadata" className="w-full h-44 object-cover" />
+                              <video src={item.previewUrl} controls preload="metadata" className="w-full h-40 object-cover" />
                               <span className="absolute top-2 left-2 bg-[#10B981] text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
                                 Queued: {item.file.name}
                               </span>
@@ -1316,321 +1035,443 @@ function CreateListingWizard() {
                         </div>
                       )}
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
+              </CardContent>
+            </Card>
 
-                {/* STEP 7: Ownership Evidence Upload & OCR Document Analysis */}
-                {currentStep === 7 && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <h2 className="text-lg font-bold text-[#0F2D4A] flex items-center gap-2 border-b border-gray-100 pb-3">
-                      <ShieldCheck className="w-5 h-5 text-[#10B981]" /> 7. Document Upload &amp; OCR Text Extraction (Patta / EC / Sale Deed)
-                    </h2>
+            {/* SECTION 3: CONDITIONAL CATEGORY-SPECIFIC OPTIONAL SPECIFICATIONS */}
+            <Card className="shadow-xs border-gray-200">
+              <CardContent className="p-5 sm:p-7 space-y-5">
+                <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                  <h2 className="text-base sm:text-lg font-extrabold text-[#0F2D4A] flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-[#10B981]" /> 3. {formData.sub_category} Specifications (Optional)
+                  </h2>
+                  <span className="text-[11px] font-semibold text-gray-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
+                    Leave blank if N/A
+                  </span>
+                </div>
 
-                    <div className="bg-emerald-50/70 border border-emerald-200 p-4 rounded-2xl text-xs space-y-2">
-                      <div className="flex items-center gap-2 text-[#0F2D4A] font-bold">
-                        <ShieldCheck className="w-4 h-4 text-[#10B981]" /> Document Analysis Assistance
+                {/* Category-Specific Primary Specs Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <Input
+                    label={
+                      isLandType
+                        ? 'Land Area (Sq.Ft) (Optional)'
+                        : isShopType
+                        ? 'Shop Area (Sq.Ft) (Optional)'
+                        : isOfficeType
+                        ? 'Office Area (Sq.Ft) (Optional)'
+                        : isWarehouseType
+                        ? 'Storage Area (Sq.Ft) (Optional)'
+                        : 'Built-up Area (Sq.Ft) (Optional)'
+                    }
+                    type="number"
+                    min="1"
+                    placeholder="e.g. 1500"
+                    value={formData.area_sqft}
+                    onChange={(e) => setFormData({ ...formData, area_sqft: e.target.value })}
+                  />
+
+                  {(isHouseOrVilla || isApartmentType) && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                          Bedrooms (Optional)
+                        </label>
+                        <select
+                          value={formData.bedrooms}
+                          onChange={(e) => setFormData({ ...formData, bedrooms: e.target.value })}
+                          className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                        >
+                          <option value="">Not Specified</option>
+                          <option value="1">1 BHK</option>
+                          <option value="2">2 BHK</option>
+                          <option value="3">3 BHK</option>
+                          <option value="4">4 BHK</option>
+                          <option value="5">5+ BHK</option>
+                        </select>
                       </div>
-                      <p className="text-gray-600 leading-relaxed">
-                        Uploaded Patta certificates, Encumbrance Certificates (EC), and Sale Deeds are stored in private Supabase Storage buckets. You can run OCR text extraction to check for missing fields or potential inconsistencies before submitting.
-                      </p>
-                      <p className="text-[11px] text-amber-800 font-semibold">
-                        Disclaimer: OCR extracts document text and highlights possible inconsistencies for manual review only. It does not certify document authenticity, legal ownership, or legal clearance.
-                      </p>
-                    </div>
 
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                          Bathrooms (Optional)
+                        </label>
+                        <select
+                          value={formData.bathrooms}
+                          onChange={(e) => setFormData({ ...formData, bathrooms: e.target.value })}
+                          className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                        >
+                          <option value="">Not Specified</option>
+                          <option value="1">1</option>
+                          <option value="2">2</option>
+                          <option value="3">3</option>
+                          <option value="4">4+</option>
+                        </select>
+                      </div>
+                    </>
+                  )}
+
+                  {isLandType && (
                     <Input
-                      label="Survey / Patta Number (Optional for OCR Comparison)"
-                      placeholder="e.g. 412/3B"
-                      value={surveyNumber}
-                      onChange={(e) => setSurveyNumber(e.target.value)}
+                      label="Road Access / Nearby Landmark (Optional)"
+                      placeholder="e.g. 40ft Blacktop Road, Near Bypass"
+                      value={formData.landmark}
+                      onChange={(e) => setFormData({ ...formData, landmark: e.target.value })}
                     />
+                  )}
 
-                    <FileUpload
-                      label="Upload Title Evidence (Patta Certificate, EC, Registered Sale Deed, Property Tax Receipt)"
-                      accept=".pdf,.png,.jpeg,.jpg,.webp"
-                      multiple={true}
-                      maxSizeMB={5}
-                      helperText="Max 5 MB per file. Stored in private Supabase Storage buckets under Row-Level Security."
-                      onFilesSelected={(files) => {
-                        setDocumentFiles((prev) => [...prev, ...files])
-                        setOcrAnalysis(null)
-                        setOcrError(null)
-                        const names = files.map((f) => f.name)
-                        setFormData((prev) => ({
-                          ...prev,
-                          documentsUploaded: [...prev.documentsUploaded, ...names],
-                        }))
-                      }}
-                      onFileRemove={(idx) => {
-                        setDocumentFiles((prev) => prev.filter((_, i) => i !== idx))
-                        setOcrAnalysis(null)
-                        setFormData((prev) => ({
-                          ...prev,
-                          documentsUploaded: prev.documentsUploaded.filter((_, i) => i !== idx),
-                        }))
-                      }}
+                  {(isApartmentType || isShopType || isOfficeType) && (
+                    <Input
+                      label={isShopType ? 'Floor / Level (Optional)' : 'Floor No. (Optional)'}
+                      type="number"
+                      min="0"
+                      placeholder="e.g. 0 for Ground, 2"
+                      value={formData.floor}
+                      onChange={(e) => setFormData({ ...formData, floor: e.target.value })}
                     />
+                  )}
 
-                    {documentFiles.length > 0 && (
-                      <div className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-gray-200">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <span className="text-xs font-bold text-[#0F2D4A]">
-                            Run OCR Extraction &amp; Field Comparison ({documentFiles[0].name})
-                          </span>
+                  {(isApartmentType || isOfficeType) && (
+                    <Input
+                      label="Total Floors (Optional)"
+                      type="number"
+                      min="1"
+                      placeholder="e.g. 5"
+                      value={formData.total_floors}
+                      onChange={(e) => setFormData({ ...formData, total_floors: e.target.value })}
+                    />
+                  )}
+
+                  {!isLandType && !isWarehouseType && (
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                        Furnishing (Optional)
+                      </label>
+                      <select
+                        value={formData.furnishing}
+                        onChange={(e) => setFormData({ ...formData, furnishing: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                      >
+                        <option value="">Not Specified</option>
+                        <option value="unfurnished">Unfurnished</option>
+                        <option value="semi-furnished">Semi-Furnished</option>
+                        <option value="fully-furnished">Fully Furnished</option>
+                      </select>
+                    </div>
+                  )}
+
+                  {!isLandType && (
+                    <Input
+                      label={isWarehouseType ? 'Truck / Loading Bays (Optional)' : 'Parking (Optional)'}
+                      placeholder={isWarehouseType ? 'e.g. 3 Container Bays' : 'e.g. 1 Covered Car Slot'}
+                      value={formData.parking}
+                      onChange={(e) => setFormData({ ...formData, parking: e.target.value })}
+                    />
+                  )}
+                </div>
+
+                {/* Contextual Amenities Chips */}
+                <div className="space-y-2 pt-1">
+                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                    Key Highlights &amp; Amenities (Optional)
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {amenityPool.map((item) => {
+                      const isSelected = formData.amenities.includes(item)
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => toggleAmenity(item)}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-emerald-50 border-[#10B981] text-[#0F2D4A]'
+                              : 'bg-white border-gray-200 text-gray-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {isSelected && <Check className="w-3.5 h-3.5 text-[#10B981]" />}
+                          <span>{item}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Optional Extended Fields Toggle */}
+                <div className="pt-2 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowExtraSpecs((prev) => !prev)}
+                    className="flex items-center justify-between w-full text-xs font-bold text-[#0F2D4A] hover:text-[#10B981] cursor-pointer"
+                  >
+                    <span>+ Additional Optional Details (Maintenance, Benchmark Valuation, Landmarks)</span>
+                    {showExtraSpecs ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </button>
+
+                  {showExtraSpecs && (
+                    <div className="mt-4 space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        {!isLandType && (
+                          <Input
+                            label="Nearby Landmark (Optional)"
+                            placeholder="e.g. Near Metro / Hospital"
+                            value={formData.landmark}
+                            onChange={(e) => setFormData({ ...formData, landmark: e.target.value })}
+                          />
+                        )}
+                        <Input
+                          label="Monthly Maintenance (₹) (Optional)"
+                          type="number"
+                          min="0"
+                          placeholder="Leave blank if none"
+                          value={formData.maintenance}
+                          onChange={(e) => setFormData({ ...formData, maintenance: e.target.value })}
+                        />
+                        {formData.listing_type !== 'sale' && (
+                          <Input
+                            label="Lease / Rental Tenure (Optional)"
+                            placeholder="e.g. 11 Months"
+                            value={formData.lease_duration}
+                            onChange={(e) => setFormData({ ...formData, lease_duration: e.target.value })}
+                          />
+                        )}
+                      </div>
+
+                      {/* Optional Fair Price Benchmark */}
+                      <div className="bg-slate-900 text-white p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                            <IndianRupee className="w-4 h-4 text-[#10B981]" /> Fair Price Benchmark Helper (Optional)
+                          </div>
+                          <p className="text-[11px] text-slate-300">
+                            {aiValuation
+                              ? `Suggested Range: ₹ ${aiValuation.min.toLocaleString('en-IN')} – ₹ ${aiValuation.max.toLocaleString('en-IN')}`
+                              : 'Estimate a city & area price reference based on entered Sq.Ft.'}
+                          </p>
+                          {valuationError && <p className="text-[11px] text-amber-300">{valuationError}</p>}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {aiValuation && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setFormData({ ...formData, price: String(aiValuation.point) })}
+                              className="bg-white text-[#0F2D4A] text-xs font-bold"
+                            >
+                              Use ₹ {aiValuation.point.toLocaleString('en-IN')}
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="secondary"
                             size="sm"
-                            disabled={isAnalyzingOcr}
+                            disabled={isCalculatingValuation}
                             onClick={async () => {
-                              setIsAnalyzingOcr(true)
-                              setOcrError(null)
+                              const areaVal = Number(formData.area_sqft)
+                              if (!formData.area_sqft.trim() || Number.isNaN(areaVal) || areaVal <= 0) {
+                                setValuationError('Enter a valid Area (Sq.Ft) above before estimating a price band.')
+                                return
+                              }
+                              setValuationError(null)
+                              setIsCalculatingValuation(true)
                               try {
-                                const fd = new FormData()
-                                fd.append('file', documentFiles[0])
-                                fd.append(
-                                  'listing_data',
-                                  JSON.stringify({
-                                    title: formData.title,
-                                    address: formData.address,
-                                    city: formData.city,
-                                    locality: formData.locality,
-                                    survey_number: surveyNumber,
-                                  })
-                                )
-                                const res = await fetch('/api/documents/analyze', {
+                                const res = await fetch('/api/ml/predict-rent', {
                                   method: 'POST',
-                                  body: fd,
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({
+                                    area_sqft: areaVal,
+                                    bedrooms: Number(formData.bedrooms) || 0,
+                                    bathrooms: Number(formData.bathrooms) || 0,
+                                    city: formData.city.trim() || 'Chennai',
+                                    category: formData.category,
+                                    transaction_type: formData.listing_type,
+                                    amenities_count: formData.amenities.length,
+                                  }),
                                 })
-                                const data = await res.json()
-                                if (!res.ok && !data.extraction) {
-                                  setOcrError(data.error || 'Document OCR analysis failed.')
+                                if (res.ok) {
+                                  const data = await res.json()
+                                  setAiValuation({
+                                    point: data.estimated_rent_point || Math.round((data.estimated_rent_min + data.estimated_rent_max) / 2),
+                                    min: data.estimated_rent_min,
+                                    max: data.estimated_rent_max,
+                                    confidence: data.confidence_score || 0.88,
+                                    factors: data.explanatory_factors || [],
+                                  })
                                 } else {
-                                  setOcrAnalysis(data)
+                                  const errData = await res.json().catch(() => ({}))
+                                  setValuationError(errData.error || 'Unable to estimate benchmark.')
                                 }
-                              } catch (err: unknown) {
-                                setOcrError(err instanceof Error ? err.message : 'OCR request failed')
+                              } catch {
+                                setValuationError('Network error calculating benchmark.')
                               } finally {
-                                setIsAnalyzingOcr(false)
+                                setIsCalculatingValuation(false)
                               }
                             }}
-                            className="font-bold text-xs"
+                            className="text-xs font-bold"
                           >
-                            {isAnalyzingOcr ? 'Extracting Text...' : 'Run OCR Check'}
+                            {isCalculatingValuation ? 'Estimating...' : 'Estimate Fair Price'}
                           </Button>
                         </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
-                        {ocrError && (
-                          <p className="text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg border border-rose-200">
-                            {ocrError}
-                          </p>
-                        )}
+                {/* Optional Ownership Evidence & OCR Toggle */}
+                <div className="pt-2 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowVerificationSection((prev) => !prev)}
+                    className="flex items-center justify-between w-full text-xs font-bold text-[#0F2D4A] hover:text-[#10B981] cursor-pointer"
+                  >
+                    <span>+ Upload Private Ownership Documents / Run OCR Check (Optional)</span>
+                    {showVerificationSection ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </button>
 
-                        {ocrAnalysis && (
-                          <div className="space-y-3 text-xs bg-white p-4 rounded-xl border border-gray-200">
-                            <div className="flex items-center justify-between flex-wrap gap-2">
-                              <span className="font-bold text-[#0F2D4A]">
-                                {ocrAnalysis.consistency?.verdict_message || ocrAnalysis.extraction?.message}
-                              </span>
-                              <Badge
-                                variant={
-                                  ocrAnalysis.consistency?.status === 'consistent'
-                                    ? 'emerald'
-                                    : ocrAnalysis.consistency?.status === 'inconsistency_detected'
-                                    ? 'danger'
-                                    : 'warning'
+                  {showVerificationSection && (
+                    <div className="mt-4 space-y-4">
+                      <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 font-medium">
+                        Uploaded Patta / EC / Sale Deeds are stored privately under Row-Level Security. OCR extracts text to assist manual review only and does not certify legal ownership.
+                      </p>
+
+                      <Input
+                        label="Survey / Patta Number (Optional)"
+                        placeholder="e.g. 412/3B"
+                        value={surveyNumber}
+                        onChange={(e) => setSurveyNumber(e.target.value)}
+                      />
+
+                      <FileUpload
+                        label="Upload Title Evidence (Optional)"
+                        accept=".pdf,.png,.jpeg,.jpg,.webp"
+                        multiple={true}
+                        maxSizeMB={5}
+                        helperText="PDF, PNG, or JPG up to 5MB each."
+                        onFilesSelected={(files) => {
+                          setDocumentFiles((prev) => [...prev, ...files])
+                          setOcrAnalysis(null)
+                          setOcrError(null)
+                        }}
+                        onFileRemove={(idx) => {
+                          setDocumentFiles((prev) => prev.filter((_, i) => i !== idx))
+                          setOcrAnalysis(null)
+                        }}
+                      />
+
+                      {documentFiles.length > 0 && (
+                        <div className="space-y-2 bg-slate-50 p-3.5 rounded-xl border border-gray-200">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-[#0F2D4A]">
+                              Extract Text &amp; Check Consistency ({documentFiles[0].name})
+                            </span>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={isAnalyzingOcr}
+                              onClick={async () => {
+                                setIsAnalyzingOcr(true)
+                                setOcrError(null)
+                                try {
+                                  const fd = new FormData()
+                                  fd.append('file', documentFiles[0])
+                                  fd.append(
+                                    'listing_data',
+                                    JSON.stringify({
+                                      title: formData.title,
+                                      address: formData.address,
+                                      city: formData.city,
+                                      locality: formData.locality,
+                                      survey_number: surveyNumber,
+                                    })
+                                  )
+                                  const res = await fetch('/api/documents/analyze', { method: 'POST', body: fd })
+                                  const data = await res.json()
+                                  if (!res.ok && !data.extraction) {
+                                    setOcrError(data.error || 'Document OCR analysis failed.')
+                                  } else {
+                                    setOcrAnalysis(data)
+                                  }
+                                } catch (err: unknown) {
+                                  setOcrError(err instanceof Error ? err.message : 'OCR request failed')
+                                } finally {
+                                  setIsAnalyzingOcr(false)
                                 }
-                              >
-                                {ocrAnalysis.consistency?.status === 'consistent'
-                                  ? 'Information Extracted'
-                                  : ocrAnalysis.consistency?.status === 'inconsistency_detected'
-                                  ? 'Potential Inconsistency'
-                                  : 'Manual Review Recommended'}
-                              </Badge>
+                              }}
+                              className="text-xs font-bold"
+                            >
+                              {isAnalyzingOcr ? 'Extracting...' : 'Run OCR Check'}
+                            </Button>
+                          </div>
+
+                          {ocrError && <p className="text-xs text-rose-700">{ocrError}</p>}
+
+                          {ocrAnalysis && (
+                            <div className="bg-white p-3 rounded-lg border border-gray-200 text-xs space-y-2">
+                              <div className="font-bold text-[#0F2D4A]">
+                                {ocrAnalysis.consistency?.verdict_message || ocrAnalysis.extraction?.message}
+                              </div>
+                              <p className="text-[10px] text-gray-500 italic">{ocrAnalysis.legal_disclaimer}</p>
                             </div>
-
-                            {ocrAnalysis.consistency?.checklist?.length > 0 && (
-                              <div className="space-y-1.5">
-                                {ocrAnalysis.consistency.checklist.map((item: any, idx: number) => (
-                                  <div key={idx} className="p-2 rounded-lg bg-slate-50 border border-slate-100 flex justify-between gap-2">
-                                    <span className="font-semibold text-[#0F2D4A]">{item.field}</span>
-                                    <span className="text-gray-600 text-right">{item.detail}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            {ocrAnalysis.extraction?.raw_text_snippet && (
-                              <div className="space-y-1">
-                                <span className="font-bold text-gray-500 text-[10px] uppercase block">
-                                  Extracted Text Snippet (Manual Review)
-                                </span>
-                                <pre className="p-2.5 bg-slate-900 text-slate-100 rounded-lg text-[11px] whitespace-pre-wrap max-h-32 overflow-y-auto font-mono">
-                                  {ocrAnalysis.extraction.raw_text_snippet}
-                                </pre>
-                              </div>
-                            )}
-
-                            <p className="text-[10px] text-gray-500 italic">
-                              {ocrAnalysis.legal_disclaimer}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* STEP 8: Review & Submit */}
-                {currentStep === 8 && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <h2 className="text-lg font-bold text-[#0F2D4A] flex items-center gap-2 border-b border-gray-100 pb-3">
-                      <FileCheck2 className="w-5 h-5 text-[#10B981]" /> 8. Review Listing Summary
-                    </h2>
-
-                    <div className="bg-slate-50 p-6 rounded-2xl border border-gray-200 space-y-4 text-xs">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <span className="text-gray-400 uppercase font-bold block">Title</span>
-                          <span className="font-extrabold text-[#0F2D4A] text-sm">{formData.title || 'Not specified yet'}</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-400 uppercase font-bold block">Category &amp; Type</span>
-                          <span className="font-bold text-gray-700 capitalize">{formData.category} • {formData.sub_category} ({formData.listing_type})</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-400 uppercase font-bold block">Location</span>
-                          <span className="font-bold text-gray-700">
-                            {[formData.address, formData.locality, formData.city, formData.state, formData.pincode].filter(Boolean).join(', ') || 'Not specified yet'}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-gray-400 uppercase font-bold block">Financials</span>
-                          <span className="font-bold text-gray-700">
-                            {formData.price ? `₹ ${Number(formData.price).toLocaleString('en-IN')}` : 'Not specified'}
-                            {formData.listing_type === 'rent' && formData.price ? ' /mo' : ''}
-                            {formData.security_deposit ? ` • Deposit: ₹ ${Number(formData.security_deposit).toLocaleString('en-IN')}` : ''}
-                          </span>
-                        </div>
-                      </div>
-
-                      {(formData.area_sqft || formData.bedrooms || formData.bathrooms || formData.furnishing) && (
-                        <div className="pt-2 border-t border-gray-200 flex flex-wrap gap-3 text-[11px] text-gray-700 font-semibold">
-                          {formData.area_sqft && <span>Area: {formData.area_sqft} sq.ft</span>}
-                          {formData.bedrooms && <span>Bedrooms: {formData.bedrooms} BHK</span>}
-                          {formData.bathrooms && <span>Bathrooms: {formData.bathrooms}</span>}
-                          {formData.furnishing && <span className="capitalize">Furnishing: {formData.furnishing}</span>}
-                        </div>
-                      )}
-
-                      {formData.amenities.length > 0 && (
-                        <div className="pt-2 border-t border-gray-200">
-                          <span className="text-gray-400 uppercase font-bold block mb-1">Selected Amenities ({formData.amenities.length})</span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {formData.amenities.map((item) => (
-                              <Badge key={item} variant="mint">{item}</Badge>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="pt-2 border-t border-gray-200 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-gray-500">
-                        <div>Photos: <span className="font-bold text-gray-700">{existingImages.length + imageFiles.length} file(s)</span></div>
-                        <div>Videos: <span className="font-bold text-gray-700">{existingVideos.length + videoFiles.length} file(s)</span></div>
-                        <div>Title deeds: <span className="font-bold text-gray-700">{documentFiles.length} file(s)</span></div>
-                      </div>
-                    </div>
-
-                    <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
-                      <span>
-                        Choose <strong>Save as Draft</strong> to keep this listing private in your Owner Dashboard, or <strong>Publish Listing</strong> to make it immediately discoverable to customers (with optional deeds submitted for review).
-                      </span>
-                    </div>
-
-                    {submitError && (
-                      <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
-                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                        <span>{submitError}</span>
-                      </div>
-                    )}
-
-                    <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 pt-4">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handlePrev}
-                        disabled={isSubmitting}
-                        className="font-bold"
-                      >
-                        <ArrowLeft className="w-4 h-4 mr-1" /> Previous Step
-                      </Button>
-
-                      <div className="flex flex-col sm:flex-row gap-2.5">
-                        <Button
-                          type="button"
-                          onClick={() => handleSaveOrPublish('draft')}
-                          disabled={isSubmitting}
-                          variant="outline"
-                          size="lg"
-                          className="font-bold gap-2"
-                        >
-                          <span>{isSubmitting && savedAsDraft ? 'Saving Draft...' : 'Save as Draft'}</span>
-                        </Button>
-
-                        <Button
-                          type="button"
-                          onClick={() => handleSaveOrPublish('published')}
-                          disabled={isSubmitting}
-                          variant="primary"
-                          size="lg"
-                          className="font-bold gap-2 shadow-md"
-                        >
-                          {isSubmitting && !savedAsDraft ? (
-                            <>
-                              <Loader2 className="w-5 h-5 animate-spin" />
-                              <span>{uploadStatusText || 'Publishing Listing...'}</span>
-                            </>
-                          ) : (
-                            <>
-                              <ShieldCheck className="w-5 h-5" />
-                              <span>{editId ? 'Save & Publish Changes' : 'Publish Listing'}</span>
-                            </>
                           )}
-                        </Button>
-                      </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
-
-                {/* Bottom Navigation Controls for Steps 1-7 */}
-                {currentStep < 8 && (
-                  <div className="flex items-center justify-between pt-6 border-t border-gray-100">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handlePrev}
-                      disabled={currentStep === 1 || isSubmitting}
-                      className="font-bold"
-                    >
-                      <ArrowLeft className="w-4 h-4 mr-1" /> Previous Step
-                    </Button>
-
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={handleNext}
-                      disabled={isSubmitting}
-                      className="font-bold"
-                    >
-                      Next Step <ArrowRight className="w-4 h-4 ml-1" />
-                    </Button>
-                  </div>
-                )}
-
+                  )}
+                </div>
               </CardContent>
             </Card>
 
+            {/* ERROR BANNER */}
+            {submitError && (
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 flex items-start gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{submitError}</span>
+              </div>
+            )}
+
+            {/* CLEAN SAVE / PUBLISH ACTION BAR */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-xs">
+              <div className="text-xs text-gray-500">
+                Save privately as a draft anytime, or publish directly to Customer Discovery.
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5 shrink-0">
+                <Button
+                  type="button"
+                  onClick={() => handleSaveOrPublish('draft')}
+                  disabled={isSubmitting}
+                  variant="outline"
+                  size="lg"
+                  className="font-bold gap-2"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{isSubmitting && savedAsDraft ? 'Saving Draft...' : 'Save as Draft'}</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  onClick={() => handleSaveOrPublish('published')}
+                  disabled={isSubmitting}
+                  variant="primary"
+                  size="lg"
+                  className="font-bold gap-2 shadow-md"
+                >
+                  {isSubmitting && !savedAsDraft ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span>{uploadStatusText || 'Publishing...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>{editId ? 'Save & Update Listing' : 'Publish Listing'}</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
           </div>
         ) : (
           /* Confirmation State */
@@ -1646,63 +1487,38 @@ function CreateListingWizard() {
                 {savedAsDraft ? 'Listing Draft Saved Successfully' : 'Property Listing Published Successfully'}
               </h2>
               <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                Your property listing <strong>&quot;{formData.title}&quot;</strong> has been saved to PropNexa.{' '}
+                Your listing <strong>&quot;{formData.title}&quot;</strong> has been saved to PropNexa.{' '}
                 {savedAsDraft
-                  ? 'Draft listings remain private to you until you choose to publish them.'
+                  ? 'Draft listings remain private to you until you publish them.'
                   : 'It is now visible to customers in Explore and Customer Discovery.'}
               </p>
             </div>
 
-            <div className="bg-slate-50 p-4 rounded-2xl border border-gray-200 max-w-md mx-auto text-xs text-left space-y-2">
-              <div className="flex justify-between">
-                <span className="text-gray-500">Record ID:</span>
-                <span className="font-mono text-xs font-bold text-gray-800 truncate max-w-[200px]">
-                  {createdPropertyId || 'Pending'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-500">Visibility Status:</span>
-                <span className={`font-bold ${savedAsDraft ? 'text-gray-700' : 'text-[#10B981]'}`}>
-                  {savedAsDraft ? 'Draft (Owner Only)' : 'Published (Discoverable)'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-500">Verification Stage:</span>
-                <span className="font-bold text-amber-600">
-                  {documentFiles.length > 0 ? 'Evidence Submitted' : 'Owner Submitted'}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
               {createdPropertyId && (
                 <Link
                   href={`/property/${createdPropertyId}`}
-                  className={buttonVariants({ variant: 'secondary', className: 'font-bold' })}
+                  className={buttonVariants({ variant: 'secondary', className: 'font-bold w-full sm:w-auto' })}
                 >
                   View Created Listing
                 </Link>
               )}
               <Link
-                href="/owner"
-                className={buttonVariants({ variant: 'primary', className: 'font-bold' })}
+                href="/owner?tab=listings"
+                className={buttonVariants({ variant: 'primary', className: 'font-bold w-full sm:w-auto' })}
               >
-                Return to Owner Dashboard
+                Return to My Listings
               </Link>
               <Button
                 variant="outline"
-                onClick={() => {
-                  setSubmitted(false)
-                  setCurrentStep(1)
-                }}
-                className="font-bold"
+                onClick={() => setSubmitted(false)}
+                className="font-bold w-full sm:w-auto"
               >
-                Create Another Listing
+                Edit / Create Another
               </Button>
             </div>
           </Card>
         )}
-
       </main>
 
       <Footer />
@@ -1712,13 +1528,15 @@ function CreateListingWizard() {
 
 export default function CreateListingPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFCFB] text-xs text-gray-500 gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-[#10B981]" />
-        <span>Loading Wizard...</span>
-      </div>
-    }>
-      <CreateListingWizard />
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#FAFCFB] text-xs text-gray-500 gap-2">
+          <Loader2 className="w-5 h-5 animate-spin text-[#10B981]" />
+          <span>Loading Publisher...</span>
+        </div>
+      }
+    >
+      <CreateListingFormContent />
     </Suspense>
   )
 }

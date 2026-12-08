@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import type { ExtractedPropertyRequirement } from '@/lib/search/nlRequirementExtractor'
 import type { AssistantPropertyCard, AssistantRole } from '@/lib/assistant/assistantService'
+import { getCategoryFallbackImage } from '@/lib/utils/propertyFallbackImage'
 
 interface ChatEntry {
   id: string
@@ -160,7 +161,11 @@ function AssistantPropertyMiniCard({
         <div className="w-20 h-20 rounded-lg overflow-hidden bg-slate-100 shrink-0 relative">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={!imgFailed && card.image_url ? card.image_url : '/images/property-fallback.svg'}
+            src={
+              !imgFailed && card.image_url
+                ? card.image_url
+                : getCategoryFallbackImage(card.category, card.sub_category)
+            }
             alt={card.title}
             loading="lazy"
             decoding="async"
@@ -180,14 +185,14 @@ function AssistantPropertyMiniCard({
               <span className={`px-1.5 py-0.5 text-[10px] font-bold rounded border ${tierClasses}`}>
                 {tierLabel}
               </span>
-              {card.is_demo ? (
-                <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-100/80 text-amber-800">
-                  Demo Property
-                </span>
-              ) : (
+              {!card.is_demo && (card.verification_stage === 'approved' || card.verification_stage === 'verified') ? (
                 <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-600 text-white inline-flex items-center gap-0.5">
                   <ShieldCheck className="w-2.5 h-2.5" />
-                  {card.verification_stage === 'verified' ? 'Verified' : 'Owner Listed'}
+                  Verified
+                </span>
+              ) : (
+                <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-100 text-[#0F2D4A]">
+                  {card.sub_category || card.category}
                 </span>
               )}
             </div>
@@ -471,12 +476,12 @@ export function PropNexaAssistant() {
   const suggestions = SUGGESTED_QUESTIONS[effectiveRole] || SUGGESTED_QUESTIONS.guest
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
+    <div className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
       {isOpen && (
         <div
           role="dialog"
           aria-label="PropNexa AI Assistant"
-          className="mb-3 w-[calc(100vw-2rem)] sm:w-[420px] h-[min(78vh,610px)] rounded-2xl bg-white border border-gray-200 shadow-2xl flex flex-col overflow-hidden"
+          className="mb-3 w-[calc(100vw-1.5rem)] max-w-[420px] h-[min(78dvh,610px)] rounded-2xl bg-white border border-gray-200 shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="bg-gradient-to-r from-[#0F2D4A] to-[#17426b] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
@@ -565,7 +570,7 @@ export function PropNexaAssistant() {
                     </span>
                   </div>
                   <p className="text-xs text-gray-600 leading-relaxed">
-                    Ask me in plain English to search verified & demo properties, compare listings, check PropNexa features, or review your {effectiveRole === 'guest' ? 'discovery options' : `${effectiveRole} workspace`}.
+                    Ask me in plain English to search available properties, compare listings, check PropNexa features, or review your {effectiveRole === 'guest' ? 'discovery options' : `${effectiveRole} workspace`}.
                   </p>
                 </div>
 
@@ -613,6 +618,17 @@ export function PropNexaAssistant() {
                       <div className={isUser ? 'leading-relaxed text-white' : 'space-y-0.5'}>
                         {isUser ? entry.content : renderFormattedReply(entry.content)}
                       </div>
+
+                      {!isUser && entry.content.includes('Yes, show alternatives') && (
+                        <button
+                          type="button"
+                          disabled={isSending}
+                          onClick={() => sendMessage('Yes, show alternatives')}
+                          className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F2D4A] hover:bg-[#17426b] text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          Show Similar Category Alternatives
+                        </button>
+                      )}
                     </div>
 
                     {/* Exact / Strong Property Cards */}

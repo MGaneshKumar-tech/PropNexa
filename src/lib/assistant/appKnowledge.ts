@@ -24,7 +24,7 @@ export const PROPNEXA_KNOWLEDGE: AppKnowledgeEntry[] = [
     title: 'How Find My Ideal Property & MCDM Matching Work',
     sourceCategory: 'Application Guidance',
     answer:
-      'Open **Explore → Find My Ideal Property** (or the **Find My Ideal Property** tab in the Customer Dashboard). You can either type natural requirements (for example: *"3-bedroom villa in Ooty below 1 crore with parking and garden"*) or use the 6-step guided wizard. PropNexa evaluates published real and demo listings using Weighted Sum Model (WSM) scoring across location, budget, property type, bedrooms, and amenities—strictly separating **Exact Matches**, **Strong Matches**, and **Related Alternatives**, and never treating missing attributes as confirmed matches.',
+      'Open **Explore → Find My Ideal Property** (or the **Find My Ideal Property** tab in the Customer Dashboard). You can either type natural requirements (for example: *"3-bedroom villa in Ooty below 1 crore with parking and garden"*) or use the 6-step guided wizard. PropNexa evaluates published listings using Weighted Sum Model (WSM) scoring across location, budget, property type, bedrooms, and amenities—strictly separating **Exact Matches**, **Strong Matches**, and **Related Alternatives**, and never treating missing attributes as confirmed matches.',
   },
   {
     id: 'favorites_compare_inquiries_visits',

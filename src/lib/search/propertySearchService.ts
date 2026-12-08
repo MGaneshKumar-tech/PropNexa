@@ -88,6 +88,120 @@ function norm(v?: string | null): string {
   return (v || '').trim().toLowerCase()
 }
 
+export type CanonicalSubtype =
+  | 'independent_house'
+  | 'apartment'
+  | 'villa'
+  | 'studio'
+  | 'residential_land'
+  | 'commercial_land'
+  | 'agricultural_land'
+  | 'commercial_shop'
+  | 'showroom'
+  | 'office_space'
+  | 'warehouse'
+  | 'farmhouse'
+  | 'guest_house'
+  | 'penthouse'
+  | 'pg'
+  | 'commercial_building'
+
+export function normalizeSubtypeKey(
+  category?: string | null,
+  subCategory?: string | null
+): CanonicalSubtype | null {
+  const s = norm(subCategory)
+  const c = norm(category)
+  if (!s) return null
+
+  if (/\b(commercial\s+land|commercial\s+plot|industrial\s+land|industrial\s+plot)\b/.test(s)) return 'commercial_land'
+  if (/\b(agricultural|farm\s*land)\b/.test(s)) return 'agricultural_land'
+  if (/\b(residential\s+land|residential\s+plot|housing\s+plot|villa\s+plot)\b/.test(s)) return 'residential_land'
+  if (s === 'plot' || s === 'land' || (c === 'land' && s.includes('plot'))) return 'residential_land'
+
+  if (/\bfarm\s*house\b/.test(s)) return 'farmhouse'
+  if (/\bguest\s*house\b/.test(s)) return 'guest_house'
+  if (/\bpenthouse\b/.test(s)) return 'penthouse'
+  if (/\bstudio\b/.test(s)) return 'studio'
+  if (/\b(villa|bungalow|cottage)\b/.test(s)) return 'villa'
+  if (/\b(independent\s+house|individual\s+house|standalone\s+house|row\s+house|house)\b/.test(s)) return 'independent_house'
+  if (/\b(apartment|flat|condo)\b/.test(s)) return 'apartment'
+
+  if (/\bshowroom\b/.test(s)) return 'showroom'
+  if (/\b(commercial\s+building)\b/.test(s)) return 'commercial_building'
+  if (/\b(shop|retail|store|boutique)\b/.test(s)) return 'commercial_shop'
+  if (/\b(office|workspace|coworking|it\s+space)\b/.test(s)) return 'office_space'
+  if (/\b(warehouse|godown|industrial\s+shed|storage)\b/.test(s)) return 'warehouse'
+  if (/\b(pg|hostel)\b/.test(s)) return 'pg'
+
+  return null
+}
+
+const DB_SUBCATEGORY_ALIASES: Record<CanonicalSubtype, string[]> = {
+  independent_house: ['Independent House', 'House'],
+  apartment: ['Apartment', 'Flat'],
+  villa: ['Villa'],
+  studio: ['Studio'],
+  residential_land: ['Residential Plot', 'Residential Land', 'Plot'],
+  commercial_land: ['Commercial Land', 'Commercial Plot'],
+  agricultural_land: ['Agricultural Land'],
+  commercial_shop: ['Commercial Shop', 'Shop'],
+  showroom: ['Showroom'],
+  office_space: ['Office Space', 'Office'],
+  warehouse: ['Warehouse'],
+  farmhouse: ['Farmhouse'],
+  guest_house: ['Guest House'],
+  penthouse: ['Penthouse'],
+  pg: ['PG Accommodation'],
+  commercial_building: ['Commercial Building'],
+}
+
+export function getDbSubCategoryAliases(reqPropertyType?: string | null, reqCategory?: string | null): string[] {
+  const key = normalizeSubtypeKey(reqCategory, reqPropertyType)
+  if (!key) return []
+  return DB_SUBCATEGORY_ALIASES[key] || []
+}
+
+export function matchesRequestedCategoryAndType(
+  propCategory?: string | null,
+  propSubCategory?: string | null,
+  reqCategory?: string | null,
+  reqPropertyType?: string | null
+): { categoryMatch: boolean; typeExact: boolean } {
+  const pc = norm(propCategory)
+  const rc = norm(reqCategory)
+  const reqKey = normalizeSubtypeKey(reqCategory, reqPropertyType)
+  const propKey = normalizeSubtypeKey(propCategory, propSubCategory)
+
+  // Warehouse may be filed under either 'other' or 'commercial' by an owner
+  if (reqKey === 'warehouse') {
+    const isWh = propKey === 'warehouse'
+    return { categoryMatch: isWh, typeExact: isWh }
+  }
+
+  let categoryMatch = true
+  if (rc) {
+    categoryMatch = pc === rc
+  }
+
+  if (!reqPropertyType) {
+    return { categoryMatch, typeExact: categoryMatch }
+  }
+
+  if (reqKey && propKey) {
+    const typeExact = propKey === reqKey
+    return {
+      categoryMatch: categoryMatch && typeExact,
+      typeExact,
+    }
+  }
+
+  const ps = norm(propSubCategory)
+  const rt = norm(reqPropertyType)
+  const typeExact = Boolean(ps && rt && (ps === rt || ps.includes(rt) || rt.includes(ps)))
+  return { categoryMatch: categoryMatch && typeExact, typeExact }
+}
+
 function cityMatches(propCity: string, reqCity?: string): boolean {
   if (!reqCity) return true
   const pc = norm(propCity)
@@ -295,51 +409,42 @@ export function evaluateAndClassifyMatches(
       else differences.push(`Listed for ${prop.listing_type} instead of ${req.transaction_type}`)
     }
 
-    // 2. Category & Sub-category (Villa, Shop, Office, Independent House, Plot, etc.)
-    let categoryMatch = true
-    let typeExact = true
+    // 2. Strict Category & Sub-category Matching (Residential vs Commercial vs Land + House vs Apartment vs Villa)
+    const { categoryMatch, typeExact } = matchesRequestedCategoryAndType(
+      prop.category,
+      prop.sub_category,
+      req.category,
+      req.property_type
+    )
     let typeScore = 100
-    if (req.category) {
-      categoryMatch = norm(prop.category) === norm(req.category)
+    if (req.category || req.property_type) {
       if (!categoryMatch) {
         typeScore = 0
-        typeExact = false
         differences.push(`${prop.sub_category || prop.category} (${prop.category}) instead of ${req.property_type || req.category}`)
-      }
-    }
-    if (categoryMatch && req.property_type) {
-      const ps = norm(prop.sub_category)
-      const rt = norm(req.property_type)
-      const pt = norm(prop.title)
-      const equivalentPairs: Array<[string, string]> = [
-        ['residential plot', 'residential land'],
-        ['commercial plot', 'commercial land'],
-        ['independent house', 'house'],
-        ['apartment', 'flat'],
-        ['commercial shop', 'shop'],
-        ['office space', 'office'],
-      ]
-      const isEquivalent = equivalentPairs.some(
-        ([a, b]) => ((ps.includes(a) || pt.includes(a)) && rt.includes(b)) || ((ps.includes(b) || pt.includes(b)) && rt.includes(a))
-      )
-      if (ps === rt || ps.includes(rt) || rt.includes(ps) || pt.includes(rt) || isEquivalent) {
+      } else if (req.property_type) {
         typeScore = 100
-        typeExact = true
         matchedReasons.push(`Matches ${prop.sub_category || req.property_type}`)
       } else {
-        typeScore = 55
-        typeExact = false
-        partialReasons.push(`Same category (${prop.category}), type is ${prop.sub_category}`)
-        differences.push(`Property type is ${prop.sub_category || prop.category} instead of ${req.property_type}`)
+        typeScore = 100
+        matchedReasons.push(`${prop.sub_category || prop.category} (${prop.category})`)
       }
-    } else if (categoryMatch && req.category) {
-      matchedReasons.push(`${prop.category} property`)
     }
 
-    // 3. Location & Locality
+    // 3. Location, State & Locality
     let locExact = true
     let locScore = 100
-    if (req.city) {
+    if (req.state && !req.city) {
+      const ps = norm(prop.state)
+      const rs = norm(req.state)
+      if (ps === rs || ps.includes(rs) || rs.includes(ps)) {
+        locScore = 100
+        matchedReasons.push(`In ${prop.city}, ${prop.state}`)
+      } else {
+        locScore = 0
+        locExact = false
+        differences.push(`Located in ${prop.state || prop.city} instead of ${req.state}`)
+      }
+    } else if (req.city) {
       if (cityMatches(prop.city, req.city)) {
         if (req.locality) {
           const pl = norm(prop.locality)
@@ -557,11 +662,15 @@ export function evaluateAndClassifyMatches(
 
     const score = Math.min(100, Math.max(0, Math.round(rawWeighted)))
 
-    // Classify into exact / strong / related alternative
+    // Classify strictly without ever mixing unrelated property categories/types
+    if (req.needsCategoryClarification) {
+      continue
+    }
+
+    const typeCompatible = req.property_type ? categoryMatch && typeExact : categoryMatch
     const isExact =
       purposeMatch &&
-      categoryMatch &&
-      typeExact &&
+      typeCompatible &&
       locExact &&
       budgetExact &&
       bedroomsExact &&
@@ -573,19 +682,18 @@ export function evaluateAndClassifyMatches(
     const isStrong =
       !isExact &&
       purposeMatch &&
-      categoryMatch &&
-      (req.city ? locScore >= 70 : true) &&
+      typeCompatible &&
+      (req.city || req.state ? locScore >= 70 : true) &&
       (req.max_budget !== undefined ? budgetNear : true) &&
       score >= 62
 
-    // Related alternative must share at least ONE meaningful anchor with user's query
-    const sharesPurposeAndCategory = purposeMatch && categoryMatch
-    const sharesCityAndPurpose = req.city ? locScore >= 70 && purposeMatch : false
-    const sharesTypeAcrossCities = req.property_type ? typeExact && purposeMatch : false
+    // Alternatives must ALWAYS preserve the requested category/type & transaction purpose
+    // (only relaxing locality/city, budget slightly, or optional preferences)
     const isRelevantAlternative =
       !isExact &&
       !isStrong &&
-      (sharesPurposeAndCategory || sharesCityAndPurpose || sharesTypeAcrossCities) &&
+      purposeMatch &&
+      typeCompatible &&
       score >= 30
 
     if (!isExact && !isStrong && !isRelevantAlternative) {
@@ -641,7 +749,10 @@ export function evaluateAndClassifyMatches(
 
   const hasExactMatch = exactMatches.length > 0
   let noExactMatchMessage: string | null = null
-  if (!hasExactMatch) {
+  if (req.needsCategoryClarification) {
+    noExactMatchMessage =
+      'Please specify the property category you are looking for (for example: Independent House, Apartment, Villa, Residential Plot, Commercial Land, Commercial Shop, Office Space, Farmhouse, or Warehouse) so we only show matching properties.'
+  } else if (!hasExactMatch) {
     const parts: string[] = []
     if (req.bedrooms) parts.push(`${req.bedrooms}-bedroom`)
     if (req.property_type) parts.push(req.property_type.toLowerCase())
@@ -649,13 +760,14 @@ export function evaluateAndClassifyMatches(
     else parts.push('property')
     if (req.transaction_type) parts.push(`for ${req.transaction_type}`)
     if (req.city) parts.push(`in ${req.city}`)
+    else if (req.state) parts.push(`in ${req.state}`)
     if (req.max_budget !== undefined) parts.push(`within ${formatInr(req.max_budget)}`)
 
     noExactMatchMessage =
-      `Currently, no exact match is available for ${parts.join(' ')}. ` +
-      (strongMatches.length + relatedAlternatives.length > 0
-        ? 'You can review strong matches or related alternatives below with exact differences highlighted, or adjust your criteria.'
-        : 'Try widening your city, property type, or budget range.')
+      `Currently, no exact matching ${req.property_type ? req.property_type.toLowerCase() : req.category || 'property'} was found for ${parts.join(' ')}. ` +
+      (strongMatches.length > 0 || relatedAlternatives.length > 0
+        ? 'You can review matching options within this same category or choose to view related alternatives below.'
+        : 'Try widening your city or budget range.')
   }
 
   return {

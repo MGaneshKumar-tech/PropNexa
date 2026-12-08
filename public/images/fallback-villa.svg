@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#F0FDF4"/>
+  <rect y="365" width="800" height="135" fill="#D1FAE5"/>
+  <rect x="190" y="200" width="260" height="165" rx="8" fill="#FFFFFF" stroke="#0F2D4A" stroke-width="4"/>
+  <rect x="380" y="150" width="220" height="215" rx="8" fill="#0F2D4A"/>
+  <rect x="405" y="185" width="170" height="70" rx="4" fill="#BAE6FD"/>
+  <rect x="225" y="240" width="120" height="80" rx="4" fill="#93C5FD"/>
+  <rect x="435" y="285" width="60" height="80" rx="4" fill="#10B981"/>
+  <ellipse cx="400" cy="390" rx="185" ry="18" fill="#38BDF8" fill-opacity="0.55"/>
+  <text x="400" y="452" text-anchor="middle" fill="#0F2D4A" font-family="system-ui, sans-serif" font-size="20" font-weight="700">Villa &amp; Estate Preview Unavailable</text>
+</svg>

@@ -10,6 +10,7 @@ import { extractRequirementsFromQuery } from '@/lib/search/nlRequirementExtracto
 import {
   fetchAllEligiblePublishedProperties,
   evaluateAndClassifyMatches,
+  matchesRequestedCategoryAndType,
 } from '@/lib/search/propertySearchService.ts'
 
 export async function POST(request: NextRequest) {
@@ -46,18 +47,31 @@ export async function POST(request: NextRequest) {
     }
 
     // Mode 2: Structured Wizard / Saved Requirement MCDM Ranking
-    const normalizedTxType = rawReq.transaction_type === 'buy' ? 'sale' : rawReq.transaction_type || 'rent'
+    const rawTx = String(rawReq.transaction_type || '').trim().toLowerCase()
+    const hasExplicitTx = rawTx === 'buy' || rawTx === 'sale' || rawTx === 'rent' || rawTx === 'lease'
+    const normalizedTxType: 'sale' | 'rent' | 'lease' | '' =
+      rawTx === 'buy' ? 'sale' : hasExplicitTx ? (rawTx as 'sale' | 'rent' | 'lease') : ''
+
+    const rawCat = String(rawReq.category || '').trim().toLowerCase()
+    const hasExplicitCategory =
+      rawCat === 'residential' || rawCat === 'commercial' || rawCat === 'land' || rawCat === 'other'
+    const normalizedCategory = hasExplicitCategory ? rawCat : ''
+
+    const hasExplicitCity = Boolean(typeof rawReq.city === 'string' && rawReq.city.trim())
+    const hasExplicitBudget = Number(rawReq.max_budget) > 0
 
     const normalizedReq = {
-      title: rawReq.title || `Looking for ${rawReq.property_type || rawReq.category || 'property'} in ${rawReq.city || 'India'}`,
-      transaction_type: normalizedTxType,
-      category: rawReq.category || 'residential',
+      title:
+        rawReq.title ||
+        `Looking for ${rawReq.property_type || normalizedCategory || 'property'}${hasExplicitCity ? ` in ${rawReq.city.trim()}` : ''}`,
+      transaction_type: normalizedTxType || 'rent',
+      category: normalizedCategory || 'residential',
       property_type: rawReq.property_type || '',
-      city: (rawReq.city || 'Chennai').trim(),
+      city: hasExplicitCity ? rawReq.city.trim() : 'All Cities',
       locality: (rawReq.locality || '').trim(),
       min_budget: Math.max(0, Number(rawReq.min_budget) || 0),
-      max_budget: Math.max(1, Number(rawReq.max_budget) || 100000),
-      flexible_budget: Boolean(rawReq.flexible_budget),
+      max_budget: hasExplicitBudget ? Number(rawReq.max_budget) : 1000000000,
+      flexible_budget: hasExplicitBudget ? Boolean(rawReq.flexible_budget) : true,
       bedrooms: Math.max(0, Number(rawReq.bedrooms) || 0),
       bathrooms: Math.max(0, Number(rawReq.bathrooms) || 0),
       min_area_sqft: Math.max(0, Number(rawReq.min_area_sqft) || 0),
@@ -88,9 +102,24 @@ export async function POST(request: NextRequest) {
     }
 
     const filteredCandidates = allPublished.filter((p) => {
-      if (p.listing_type !== requirement.transaction_type) return false
-      if (p.category !== requirement.category) return false
-      if (!requirement.flexible_budget && p.price > requirement.max_budget) return false
+      if (normalizedTxType && p.listing_type !== normalizedTxType) return false
+      if (normalizedCategory || requirement.property_type) {
+        const enforceSubtype = requirement.mandatory_flags?.property_type !== false
+        const { categoryMatch, typeExact } = matchesRequestedCategoryAndType(
+          p.category,
+          p.sub_category,
+          normalizedCategory || undefined,
+          enforceSubtype ? requirement.property_type : undefined
+        )
+        if (!categoryMatch) return false
+        if (enforceSubtype && requirement.property_type && !typeExact) return false
+      }
+      if (hasExplicitCity && requirement.mandatory_flags?.location) {
+        const pc = p.city.toLowerCase()
+        const rc = requirement.city.toLowerCase()
+        if (!pc.includes(rc) && !rc.includes(pc)) return false
+      }
+      if (hasExplicitBudget && !requirement.flexible_budget && p.price > requirement.max_budget) return false
       return true
     })
 
@@ -124,16 +153,16 @@ export async function POST(request: NextRequest) {
       DEFAULT_MCDM_WEIGHTS
     )
 
-    // Also compute tiered view + related alternatives across full catalog so UI always explains gaps cleanly
+    // Compute tiered view + related alternatives across full catalog strictly matching requested filters
     const structuredExtracted = {
       rawQuery: normalizedReq.title,
-      transaction_type: requirement.transaction_type,
-      category: requirement.category,
+      transaction_type: normalizedTxType || undefined,
+      category: (normalizedCategory || undefined) as 'residential' | 'commercial' | 'land' | 'other' | undefined,
       property_type: requirement.property_type || undefined,
-      city: requirement.city || undefined,
+      city: hasExplicitCity ? requirement.city : undefined,
       locality: requirement.locality || undefined,
       min_budget: requirement.min_budget || undefined,
-      max_budget: requirement.max_budget,
+      max_budget: hasExplicitBudget ? requirement.max_budget : undefined,
       bedrooms: requirement.bedrooms && requirement.bedrooms > 0 ? requirement.bedrooms : undefined,
       bathrooms: requirement.bathrooms && requirement.bathrooms > 0 ? requirement.bathrooms : undefined,
       min_area_sqft: requirement.min_area_sqft && requirement.min_area_sqft > 0 ? requirement.min_area_sqft : undefined,

@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { MapPin, Bed, Bath, Maximize, ShieldCheck, Heart, Layers } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { buttonVariants } from '@/components/ui/Button'
+import { getCategoryFallbackImage } from '@/lib/utils/propertyFallbackImage'
 
 import { PropertyCompareItem } from '@/components/ui/CompareModal'
 
@@ -51,9 +52,10 @@ export const PropertyCard = React.memo(function PropertyCard({
   className = '',
 }: PropertyCardProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  const rawImg = property.image_url && property.image_url.trim() ? property.image_url : DEFAULT_PROPERTY_IMAGE
+  const fallbackImage = getCategoryFallbackImage(property.category, property.sub_category)
+  const rawImg = property.image_url && property.image_url.trim() ? property.image_url : fallbackImage
   const isFallbackImg = !property.image_url?.trim() || failedSrc === rawImg
-  const imgSrc = isFallbackImg ? DEFAULT_PROPERTY_IMAGE : rawImg
+  const imgSrc = isFallbackImg ? fallbackImage : rawImg
   const [isFav, setIsFav] = useState(property.is_favorite || false)
 
   React.useEffect(() => {
@@ -112,7 +114,7 @@ export const PropertyCard = React.memo(function PropertyCard({
     })
   }
 
-  const isAdminApproved = property.verification_stage === 'approved'
+  const isAdminApproved = !property.is_demo && property.verification_stage === 'approved'
 
   return (
     <div
@@ -127,7 +129,7 @@ export const PropertyCard = React.memo(function PropertyCard({
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           unoptimized={!canOptimizeCardImage(imgSrc)}
           onError={() => {
-            if (imgSrc !== DEFAULT_PROPERTY_IMAGE) setFailedSrc(rawImg)
+            if (imgSrc !== fallbackImage) setFailedSrc(rawImg)
           }}
           className="object-cover transition-transform duration-500 group-hover:scale-105"
           priority={priority}
@@ -142,14 +144,14 @@ export const PropertyCard = React.memo(function PropertyCard({
 
         {/* Badges Overlay */}
         <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-10">
-          {property.is_demo ? (
-            <span className="bg-amber-500/90 backdrop-blur-md text-white px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider">
-              Benchmark Demo
-            </span>
-          ) : isAdminApproved ? (
+          {isAdminApproved ? (
             <Badge variant="mint" className="gap-1 shadow-xs backdrop-blur-md bg-white/90">
               <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" />
               Verified
+            </Badge>
+          ) : property.is_demo ? (
+            <Badge variant="neutral" className="shadow-xs backdrop-blur-md bg-white/90 text-[#0F2D4A]">
+              {property.sub_category || property.category}
             </Badge>
           ) : (
             <Badge variant="neutral" className="gap-1 shadow-xs backdrop-blur-md bg-white/90 text-[#0F2D4A]">

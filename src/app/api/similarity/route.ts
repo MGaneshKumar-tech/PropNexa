@@ -6,6 +6,7 @@ import {
   PropertyListing,
 } from '@/lib/algorithms/similarityDetection.ts'
 import { isVideoUrl } from '@/lib/supabase/storage'
+import { matchesRequestedCategoryAndType } from '@/lib/search/propertySearchService.ts'
 
 export async function GET(request: NextRequest) {
   try {
@@ -28,11 +29,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Target property not found' }, { status: 404 })
     }
 
-    // 2. Fetch candidate published properties excluding target
+    // 2. Fetch compatible published properties matching exact transaction type and category/subtype
     const { data: candidates, error: candErr } = await supabase
       .from('properties')
       .select('*, property_images(image_url, is_primary)')
       .eq('status', 'published')
+      .eq('listing_type', targetProp.listing_type)
       .neq('id', propertyId)
       .order('created_at', { ascending: false })
       .limit(250)
@@ -57,7 +59,20 @@ export async function GET(request: NextRequest) {
       status: targetProp.status,
     }
 
-    const scored = (candidates || []).map((cand: any) => {
+    const compatibleCandidates = (candidates || []).filter((cand: any) => {
+      if (String(cand.listing_type || '').toLowerCase() !== String(targetProp.listing_type || '').toLowerCase()) {
+        return false
+      }
+      const match = matchesRequestedCategoryAndType(
+        cand.category,
+        cand.sub_category,
+        targetProp.category,
+        targetProp.sub_category || undefined
+      )
+      return match.categoryMatch && match.typeExact
+    })
+
+    const scored = compatibleCandidates.map((cand: any) => {
       const propB: PropertyListing = {
         id: cand.id,
         title: cand.title,

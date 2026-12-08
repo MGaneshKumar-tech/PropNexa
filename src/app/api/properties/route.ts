@@ -6,7 +6,12 @@ import { requireAuth } from '@/lib/security/authGuard.ts'
 import { propertySchema } from '@/lib/validation/schemas.ts'
 import { findPotentialDuplicates, PropertyListing } from '@/lib/algorithms/similarityDetection.ts'
 import { extractStoragePathFromPublicUrl, isVideoUrl } from '@/lib/supabase/storage'
-import { invalidatePublishedPropertiesCache } from '@/lib/search/propertySearchService.ts'
+import { extractRequirementsFromQuery } from '@/lib/search/nlRequirementExtractor.ts'
+import {
+  getDbSubCategoryAliases,
+  invalidatePublishedPropertiesCache,
+  matchesRequestedCategoryAndType,
+} from '@/lib/search/propertySearchService.ts'
 
 interface PublicPropertySearchParams {
   city: string
@@ -54,6 +59,7 @@ async function runPublishedPropertiesQuery(filters: PublicPropertySearchParams, 
         bedrooms,
         bathrooms,
         city,
+        state,
         locality,
         amenities,
         status,
@@ -72,33 +78,91 @@ async function runPublishedPropertiesQuery(filters: PublicPropertySearchParams, 
       .eq('status', 'published')
       .or(`expires_at.is.null,expires_at.gt.${expiresThresholdIso}`)
 
-    if (filters.city) {
-      query = query.ilike('city', `%${filters.city}%`)
+    const nlParsed = filters.search ? extractRequirementsFromQuery(filters.search) : null
+    const hasStructuredNlSearch = Boolean(
+      nlParsed &&
+        (nlParsed.category ||
+          nlParsed.property_type ||
+          nlParsed.city ||
+          nlParsed.state ||
+          nlParsed.locality ||
+          nlParsed.transaction_type ||
+          nlParsed.max_budget !== undefined ||
+          nlParsed.bedrooms)
+    )
+
+    // Normalize non-canonical category values passed directly via API (e.g., ?category=house)
+    const rawCatLower = filters.category && filters.category !== 'all' ? filters.category.toLowerCase() : ''
+    const canonicalCatSet = new Set(['residential', 'commercial', 'land', 'other'])
+    const catExtracted =
+      rawCatLower && !canonicalCatSet.has(rawCatLower) ? extractRequirementsFromQuery(rawCatLower) : null
+
+    const effectiveCity = filters.city || nlParsed?.city || ''
+    const effectiveState = nlParsed?.state || ''
+    const effectiveLocality = filters.locality || nlParsed?.locality || ''
+    const effectiveListingType =
+      filters.listingType && filters.listingType !== 'all'
+        ? filters.listingType.toLowerCase()
+        : nlParsed?.transaction_type || ''
+    const explicitCategory = catExtracted
+      ? catExtracted.category || ''
+      : canonicalCatSet.has(rawCatLower)
+      ? rawCatLower
+      : ''
+    const effectiveCategory =
+      explicitCategory ||
+      (nlParsed?.property_type?.toLowerCase() === 'warehouse' ? '' : nlParsed?.category || '')
+
+    const nlSubCategoryValidForExplicitCat = Boolean(
+      nlParsed?.property_type &&
+        (!explicitCategory ||
+          matchesRequestedCategoryAndType(explicitCategory, nlParsed.property_type, explicitCategory)
+            .categoryMatch)
+    )
+    const effectiveSubCategory =
+      filters.subCategory ||
+      catExtracted?.property_type ||
+      (nlSubCategoryValidForExplicitCat ? nlParsed?.property_type || '' : '')
+
+    const effectiveMinPrice = filters.minPrice || (nlParsed?.min_budget ? String(nlParsed.min_budget) : '')
+    const effectiveMaxPrice = filters.maxPrice || (nlParsed?.max_budget ? String(nlParsed.max_budget) : '')
+    const effectiveBedrooms = filters.bedrooms || (nlParsed?.bedrooms ? String(nlParsed.bedrooms) : '')
+
+    if (effectiveCity) {
+      query = query.ilike('city', `%${effectiveCity}%`)
     }
-    if (filters.locality) {
-      query = query.ilike('locality', `%${filters.locality}%`)
+    if (effectiveState && !effectiveCity) {
+      query = query.ilike('state', `%${effectiveState}%`)
     }
-    if (filters.search) {
+    if (effectiveLocality) {
+      query = query.ilike('locality', `%${effectiveLocality}%`)
+    }
+    if (filters.search && !hasStructuredNlSearch) {
       const s = filters.search
-      query = query.or(`title.ilike.%${s}%,description.ilike.%${s}%,address.ilike.%${s}%,city.ilike.%${s}%,locality.ilike.%${s}%`)
+      query = query.or(`title.ilike.%${s}%,city.ilike.%${s}%,locality.ilike.%${s}%,sub_category.ilike.%${s}%`)
     }
-    if (filters.listingType && filters.listingType !== 'all') {
-      query = query.eq('listing_type', filters.listingType.toLowerCase())
+    if (effectiveListingType) {
+      query = query.eq('listing_type', effectiveListingType)
     }
-    if (filters.category && filters.category !== 'all') {
-      query = query.eq('category', filters.category.toLowerCase())
+    if (effectiveCategory) {
+      query = query.eq('category', effectiveCategory)
     }
-    if (filters.subCategory) {
-      query = query.ilike('sub_category', `%${filters.subCategory}%`)
+    if (effectiveSubCategory) {
+      const aliases = getDbSubCategoryAliases(effectiveSubCategory, effectiveCategory)
+      if (aliases.length > 0) {
+        query = query.in('sub_category', aliases)
+      } else {
+        query = query.ilike('sub_category', `%${effectiveSubCategory}%`)
+      }
     }
-    if (filters.minPrice) {
-      query = query.gte('price', parseFloat(filters.minPrice))
+    if (effectiveMinPrice) {
+      query = query.gte('price', parseFloat(effectiveMinPrice))
     }
-    if (filters.maxPrice) {
-      query = query.lte('price', parseFloat(filters.maxPrice))
+    if (effectiveMaxPrice) {
+      query = query.lte('price', parseFloat(effectiveMaxPrice))
     }
-    if (filters.bedrooms && parseInt(filters.bedrooms, 10) > 0) {
-      query = query.gte('bedrooms', parseInt(filters.bedrooms, 10))
+    if (effectiveBedrooms && parseInt(effectiveBedrooms, 10) > 0) {
+      query = query.gte('bedrooms', parseInt(effectiveBedrooms, 10))
     }
     if (filters.bathrooms && parseInt(filters.bathrooms, 10) > 0) {
       query = query.gte('bathrooms', parseInt(filters.bathrooms, 10))
@@ -128,28 +192,44 @@ async function runPublishedPropertiesQuery(filters: PublicPropertySearchParams, 
       throw new Error(error.message)
     }
 
-    const formattedProperties = (properties || []).map((p: any) => {
-      const mediaRows = Array.isArray(p.property_images) ? p.property_images : []
-      const photoRows = mediaRows
-        .filter((img: any) => img?.image_url && !isVideoUrl(img.image_url))
-        .sort((a: any, b: any) => (a.display_order ?? 0) - (b.display_order ?? 0))
-      const primaryImg =
-        photoRows.find((img: any) => img.is_primary)?.image_url ||
-        photoRows[0]?.image_url ||
-        ''
+    const formattedProperties = (properties || [])
+      .filter((p: any) => {
+        if (effectiveListingType && String(p.listing_type || '').toLowerCase() !== effectiveListingType) {
+          return false
+        }
+        if (effectiveCategory || effectiveSubCategory) {
+          const check = matchesRequestedCategoryAndType(
+            p.category,
+            p.sub_category,
+            effectiveCategory || undefined,
+            effectiveSubCategory || undefined
+          )
+          if (!check.categoryMatch || (effectiveSubCategory && !check.typeExact)) return false
+        }
+        return true
+      })
+      .map((p: any) => {
+        const mediaRows = Array.isArray(p.property_images) ? p.property_images : []
+        const photoRows = mediaRows
+          .filter((img: any) => img?.image_url && !isVideoUrl(img.image_url))
+          .sort((a: any, b: any) => (a.display_order ?? 0) - (b.display_order ?? 0))
+        const primaryImg =
+          photoRows.find((img: any) => img.is_primary)?.image_url ||
+          photoRows[0]?.image_url ||
+          ''
 
-      return {
-        ...p,
-        area_sqft: p.area_sqft && p.area_sqft > 0 ? p.area_sqft : null,
-        bedrooms: typeof p.bedrooms === 'number' && p.bedrooms > 0 ? p.bedrooms : null,
-        bathrooms: typeof p.bathrooms === 'number' && p.bathrooms > 0 ? p.bathrooms : null,
-        image_url: primaryImg,
-      }
-    })
+        return {
+          ...p,
+          area_sqft: p.area_sqft && p.area_sqft > 0 ? p.area_sqft : null,
+          bedrooms: typeof p.bedrooms === 'number' && p.bedrooms > 0 ? p.bedrooms : null,
+          bathrooms: typeof p.bathrooms === 'number' && p.bathrooms > 0 ? p.bathrooms : null,
+          image_url: primaryImg,
+        }
+      })
 
     return {
-      totalCount: count || 0,
-      totalPages: Math.ceil((count || 0) / filters.limit),
+      totalCount: count ?? formattedProperties.length,
+      totalPages: Math.ceil((count ?? formattedProperties.length) / filters.limit),
       properties: formattedProperties,
     }
 }

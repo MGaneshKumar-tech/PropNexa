@@ -4,6 +4,7 @@ export interface ExtractedPropertyRequirement {
   category?: 'residential' | 'commercial' | 'land' | 'other'
   property_type?: string
   city?: string
+  state?: string
   locality?: string
   min_budget?: number
   max_budget?: number
@@ -18,23 +19,25 @@ export interface ExtractedPropertyRequirement {
   amenities: string[]
   keywords: string[]
   missingHints: string[]
+  needsCategoryClarification?: boolean
+  includeAlternativesRequested?: boolean
   isFollowUp?: boolean
 }
 
 const KNOWN_CITIES: Array<{ canonical: string; aliases: string[]; localities: string[] }> = [
   {
     canonical: 'Chennai',
-    aliases: ['chennai', 'madras'],
+    aliases: ['chennai', 'madras', 'chenai'],
     localities: ['adyar', 'anna nagar', 'velachery', 'omr', 'thoraipakkam', 'guindy', 't nagar', 'mylapore', 'besant nagar', 'porur', 'tambaram', 'ecr', 'nungambakkam', 'sholinganallur'],
   },
   {
     canonical: 'Madurai',
-    aliases: ['madurai'],
+    aliases: ['madurai', 'madhurai'],
     localities: ['kk nagar', 'anna nagar madurai', 'simmakkal', 'mattuthavani', 'goripalayam', 'tallakulam', 'thirupparankundram', 'ss colony', 'arapalayam', 'bypass road'],
   },
   {
     canonical: 'Coimbatore',
-    aliases: ['coimbatore', 'kovai', 'cbe'],
+    aliases: ['coimbatore', 'kovai', 'cbe', 'coimbator'],
     localities: ['rs puram', 'race course', 'peelamedu', 'saibaba colony', 'gandhipuram', 'saravanampatti', 'avinashi road', 'tidel park', 'vadavalli', 'singanallur'],
   },
   {
@@ -64,7 +67,7 @@ const KNOWN_CITIES: Array<{ canonical: string; aliases: string[]; localities: st
   },
   {
     canonical: 'Bengaluru',
-    aliases: ['bengaluru', 'bangalore', 'blr'],
+    aliases: ['bengaluru', 'bangalore', 'bengluru', 'banglore', 'blr'],
     localities: ['indiranagar', 'whitefield', 'koramangala', 'hsr layout', 'jayanagar', 'electronic city', 'hebbal', 'marathahalli', 'mg road', 'yelahanka'],
   },
   {
@@ -82,6 +85,17 @@ const KNOWN_CITIES: Array<{ canonical: string; aliases: string[]; localities: st
     aliases: ['hyderabad', 'hyd'],
     localities: ['gachibowli', 'madhapur', 'banjara hills', 'jubilee hills', 'hitech city', 'kondapur', 'secunderabad'],
   },
+]
+
+const KNOWN_STATES: Array<{ canonical: string; aliases: string[] }> = [
+  { canonical: 'Tamil Nadu', aliases: ['tamil nadu', 'tamilnadu', 'tn'] },
+  { canonical: 'Kerala', aliases: ['kerala'] },
+  { canonical: 'Karnataka', aliases: ['karnataka'] },
+  { canonical: 'Telangana', aliases: ['telangana'] },
+  { canonical: 'Andhra Pradesh', aliases: ['andhra pradesh'] },
+  { canonical: 'Maharashtra', aliases: ['maharashtra'] },
+  { canonical: 'Puducherry', aliases: ['puducherry', 'pondicherry'] },
+  { canonical: 'Goa', aliases: ['goa'] },
 ]
 
 const WORD_NUMBERS: Record<string, number> = {
@@ -132,30 +146,40 @@ export function extractRequirementsFromQuery(rawQuery: string): ExtractedPropert
     result.transaction_type = 'rent'
   }
 
-  // 2. Extract property category & specific property_type with synonym awareness
-  if (/\b(commercial\s+land|commercial\s+plot|industrial\s+land|industrial\s+plot|highway\s+commercial\s+plot|highway\s+land|business\s+plot)\b/.test(lower)) {
+  // 2. Extract property category & specific property_type with synonym and spelling variation awareness
+  if (/\b(com+ercial\s+land|com+ercial\s+plot|industrial\s+land|industrial\s+plot|highway\s+commercial\s+plot|highway\s+land|business\s+plot)\b/.test(lower)) {
     result.category = 'land'
     result.property_type = 'Commercial Land'
-  } else if (/\b(residential\s+land|residential\s+plot|housing\s+plot|house\s+plot|villa\s+plot|land|plot|plots|dtcp\s+plot|cmda\s+plot|site|acre)\b/.test(lower)) {
+  } else if (/\b(residential\s+land|residential\s+plot|housing\s+plot|house\s+plot|villa\s+plot|dtcp\s+plot|cmda\s+plot)\b/.test(lower)) {
     result.category = 'land'
     result.property_type = lower.includes('commercial') ? 'Commercial Land' : 'Residential Land'
-  } else if (/\b(shop|shops|retail|showroom|store|boutique|cafe\s+space|kiosk|mart|supermarket)\b/.test(lower)) {
+  } else if (/\b(agricultural\s+land|farm\s+land|farmland)\b/.test(lower)) {
+    result.category = 'land'
+    result.property_type = 'Agricultural Land'
+  } else if (/\b(land|lands|plot|plots|site|sites|acre|acres)\b/.test(lower)) {
+    result.category = 'land'
+    if (lower.includes('commercial')) result.property_type = 'Commercial Land'
+    else if (lower.includes('residential')) result.property_type = 'Residential Land'
+  } else if (/\bshow\s*room\b/.test(lower)) {
     result.category = 'commercial'
-    result.property_type = lower.includes('showroom') ? 'Showroom' : 'Shop'
+    result.property_type = 'Showroom'
+  } else if (/\b(shop|shops|com+ercial\s+shop|retail|store|boutique|cafe\s+space|kiosk|mart|supermarket)\b/.test(lower)) {
+    result.category = 'commercial'
+    result.property_type = 'Shop'
   } else if (/\b(office|offices|workspace|work\s+space|co-?working|coworking|it\s+space|it\s+park|corporate\s+suite)\b/.test(lower)) {
     result.category = 'commercial'
     result.property_type = 'Office'
-  } else if (/\b(warehouse|godown|logistics\s+hub|industrial\s+shed|storage\s+unit|cold\s+storage)\b/.test(lower)) {
-    result.category = lower.includes('industrial') || lower.includes('cold') || lower.includes('logistics') ? 'other' : 'commercial'
-    result.property_type = lower.includes('shed') ? 'Industrial Shed' : 'Warehouse'
-  } else if (/\b(farmhouse|farm\s+house|studio|pg|hostel|guest\s+house|service\s+apartment|penthouse|co-?living)\b/.test(lower)) {
+  } else if (/\b(ware\s*house|ware\s*houses|godown|logistics\s+hub|industrial\s+shed|storage\s+unit|cold\s+storage)\b/.test(lower)) {
+    result.category = 'other'
+    result.property_type = 'Warehouse'
+  } else if (/\b(farm\s*house|studio|pg|hostel|guest\s+house|guesthouse|service\s+apartment|penthouse|co-?living)\b/.test(lower)) {
     if (/\b(penthouse|studio|service\s+apartment)\b/.test(lower)) {
-      result.category = lower.includes('co-living') || lower.includes('service') ? 'other' : 'residential'
+      result.category = lower.includes('service') ? 'other' : 'residential'
       result.property_type = lower.includes('penthouse')
         ? 'Penthouse'
         : lower.includes('service')
         ? 'Service Apartment'
-        : 'Co-living Studio'
+        : 'Studio'
     } else {
       result.category = 'other'
       result.property_type = lower.includes('farm')
@@ -167,13 +191,13 @@ export function extractRequirementsFromQuery(rawQuery: string): ExtractedPropert
   } else if (/\b(villa|villas|bungalow|bungalows|duplex\s+villa|cottage)\b/.test(lower)) {
     result.category = 'residential'
     result.property_type = 'Villa'
-  } else if (/\b(independent\s+house|individual\s+house|standalone\s+house|row\s+house|house|home)\b/.test(lower)) {
+  } else if (/\b(independant\s+house|independent\s+house|individual\s+house|standalone\s+house|row\s+house|house|houses|home|homes)\b/.test(lower)) {
     result.category = 'residential'
     result.property_type = 'Independent House'
-  } else if (/\b(apartment|apartments|flat|flats|condo|condominium|bhk)\b/.test(lower)) {
+  } else if (/\b(app?artments?|aprtments?|flat|flats|condo|condominium)\b/.test(lower)) {
     result.category = 'residential'
     result.property_type = 'Apartment'
-  } else if (/\bcommercial\b/.test(lower)) {
+  } else if (/\bcom+ercial\b/.test(lower)) {
     result.category = 'commercial'
   } else if (/\bresidential\b/.test(lower)) {
     result.category = 'residential'
@@ -235,20 +259,17 @@ export function extractRequirementsFromQuery(rawQuery: string): ExtractedPropert
     }
   }
 
-  // Infer sensible transaction purpose only if user omitted purpose AND budget magnitude or category makes it unambiguous
-  if (!result.transaction_type) {
-    if (result.category === 'land') {
-      result.transaction_type = 'sale'
-    } else if (result.max_budget !== undefined) {
-      if (result.max_budget >= 1000000) {
-        result.transaction_type = 'sale'
-      } else if (result.max_budget <= 150000) {
-        result.transaction_type = 'rent'
-      }
+  // Keep transaction_type undefined when omitted so "Land" or category-only searches
+  // filter strictly by category rather than inventing sale vs rent vs lease.
+
+  // 6. Extract state, city & locality dynamically
+  for (const stateEntry of KNOWN_STATES) {
+    if (stateEntry.aliases.some((alias) => new RegExp(`\\b${escapeRegExp(alias)}\\b`, 'i').test(lower))) {
+      result.state = stateEntry.canonical
+      break
     }
   }
 
-  // 6. Extract city & locality dynamically
   for (const cityEntry of KNOWN_CITIES) {
     for (const alias of cityEntry.aliases) {
       if (new RegExp(`\\b${escapeRegExp(alias)}\\b`, 'i').test(lower)) {
@@ -269,7 +290,7 @@ export function extractRequirementsFromQuery(rawQuery: string): ExtractedPropert
     if (result.city && result.locality) break
   }
 
-  if (!result.city) {
+  if (!result.city && !result.state) {
     const genericCityMatch = trimmed.match(
       /\b(?:in|at|near|around)\s+([A-Za-z][A-Za-z\s]{2,24}?)(?=\s+(?:below|under|within|upto|with|for|above|from|around|budget|max|rs|₹|$)|[,.!?])/i
     )
@@ -326,11 +347,40 @@ export function extractRequirementsFromQuery(rawQuery: string): ExtractedPropert
   }
 
   // Track genuinely missing critical details without inventing them
-  if (!result.city) result.missingHints.push('city or preferred location')
+  if (!result.city && !result.state) result.missingHints.push('city or preferred location')
   if (!result.transaction_type) result.missingHints.push('transaction purpose (buy/sale, rent, or lease)')
   if (result.max_budget === undefined) result.missingHints.push('maximum budget')
 
+  result.needsCategoryClarification =
+    !result.category &&
+    !result.property_type &&
+    !result.bedrooms &&
+    !result.bathrooms &&
+    !result.transaction_type
+  result.includeAlternativesRequested =
+    /\b(alternatives?|similar|other\s+options|broaden|expand|yes|sure|ok|please\s+show)\b/.test(lower)
+
   return result
+}
+
+export function getCategoryForSubCategory(
+  subCategory: string
+): '' | 'residential' | 'commercial' | 'land' | 'other' {
+  const s = (subCategory || '').trim().toLowerCase()
+  if (!s) return ''
+  if (['residential plot', 'residential land', 'commercial land', 'commercial plot', 'plot'].includes(s)) {
+    return 'land'
+  }
+  if (['commercial shop', 'shop', 'office space', 'office', 'showroom'].includes(s)) {
+    return 'commercial'
+  }
+  if (['warehouse', 'farmhouse', 'guest house'].includes(s)) {
+    return 'other'
+  }
+  if (['independent house', 'house', 'apartment', 'flat', 'villa', 'studio', 'penthouse'].includes(s)) {
+    return 'residential'
+  }
+  return ''
 }
 
 export function isFollowUpRefinement(rawQuery: string): boolean {
@@ -355,6 +405,7 @@ export function mergeRequirements(
 
   const looksLikeFollowUp =
     isFollowUpRefinement(followUpQuery) ||
+    /\b(alternatives?|similar|yes|sure|ok|broaden|other\s+cities)\b/i.test(followUpQuery) ||
     (!next.property_type && !next.category && !next.city)
 
   if (!looksLikeFollowUp) return next
@@ -362,19 +413,25 @@ export function mergeRequirements(
   const mergedAmenities = Array.from(new Set([...(previous.amenities || []), ...next.amenities]))
   const mergedKeywords = Array.from(new Set([...(previous.keywords || []), ...next.keywords]))
 
+  const nextCategory = next.category ?? previous.category
+  const categoryChanged = Boolean(next.category && next.category !== previous.category)
+  const isNonBedroomCategory = nextCategory === 'land' || nextCategory === 'commercial'
+
   const merged: ExtractedPropertyRequirement = {
     rawQuery: `${previous.rawQuery} -> ${followUpQuery}`,
     transaction_type: next.transaction_type ?? previous.transaction_type,
-    category: next.category ?? previous.category,
-    property_type: next.property_type ?? previous.property_type,
+    category: nextCategory,
+    property_type:
+      next.property_type ?? (categoryChanged ? undefined : previous.property_type),
     city: next.city ?? previous.city,
+    state: next.city && next.city !== previous.city ? next.state : next.state ?? previous.state,
     locality: next.city && next.city !== previous.city ? next.locality : next.locality ?? previous.locality,
     min_budget: next.min_budget ?? previous.min_budget,
     max_budget: next.max_budget ?? previous.max_budget,
-    bedrooms: next.bedrooms ?? previous.bedrooms,
-    bathrooms: next.bathrooms ?? previous.bathrooms,
+    bedrooms: isNonBedroomCategory ? undefined : next.bedrooms ?? (categoryChanged ? undefined : previous.bedrooms),
+    bathrooms: isNonBedroomCategory ? undefined : next.bathrooms ?? (categoryChanged ? undefined : previous.bathrooms),
     min_area_sqft: next.min_area_sqft ?? previous.min_area_sqft,
-    furnishing: next.furnishing ?? previous.furnishing,
+    furnishing: isNonBedroomCategory ? undefined : next.furnishing ?? (categoryChanged ? undefined : previous.furnishing),
     parking_required: next.parking_required || previous.parking_required,
     garden_required: next.garden_required || previous.garden_required,
     road_access_preferred: next.road_access_preferred || previous.road_access_preferred,
@@ -382,12 +439,20 @@ export function mergeRequirements(
     amenities: mergedAmenities,
     keywords: mergedKeywords,
     missingHints: [],
+    needsCategoryClarification: false,
+    includeAlternativesRequested: next.includeAlternativesRequested,
     isFollowUp: true,
   }
 
-  if (!merged.city) merged.missingHints.push('city or preferred location')
+  if (!merged.city && !merged.state) merged.missingHints.push('city or preferred location')
   if (!merged.transaction_type) merged.missingHints.push('transaction purpose (buy/sale, rent, or lease)')
   if (merged.max_budget === undefined) merged.missingHints.push('maximum budget')
+  merged.needsCategoryClarification =
+    !merged.category &&
+    !merged.property_type &&
+    !merged.bedrooms &&
+    !merged.bathrooms &&
+    !merged.transaction_type
 
   return merged
 }

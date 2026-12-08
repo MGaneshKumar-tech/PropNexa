@@ -210,7 +210,7 @@ export function Header() {
           </Link>
 
           {/* Role-Separated Desktop Navigation */}
-          <nav className="hidden lg:flex items-center space-x-5 text-sm font-semibold text-gray-700">
+          <nav className="hidden lg:flex items-center space-x-4 xl:space-x-5 text-xs xl:text-sm font-semibold text-gray-700 whitespace-nowrap">
             {user && userRole === 'owner' ? (
               <>
                 <Link

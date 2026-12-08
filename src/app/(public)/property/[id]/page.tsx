@@ -42,6 +42,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { createClient } from '@/lib/supabase/client'
 import { isVideoUrl } from '@/lib/supabase/storage'
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
+import { getCategoryFallbackImage } from '@/lib/utils/propertyFallbackImage'
 import type { User } from '@supabase/supabase-js'
 
 const InquiryModal = dynamic(
@@ -298,15 +299,22 @@ export default function PropertyDetailPage() {
           address: liveProp.address,
           description: liveProp.description,
           verification_stage:
-            liveProp.verification_stage === 'approved' ? 'Admin Verified' : 'Owner-submitted listing',
-          raw_verification_stage: liveProp.verification_stage,
+            !liveProp.is_demo && liveProp.verification_stage === 'approved'
+              ? 'Admin Verified'
+              : liveProp.is_demo
+              ? 'Listed Property'
+              : 'Owner-submitted listing',
+          raw_verification_stage: liveProp.is_demo ? 'listed' : liveProp.verification_stage,
           status: liveProp.status,
           owner_name:
             (Array.isArray(liveProp.profiles) ? liveProp.profiles[0]?.full_name : liveProp.profiles?.full_name) ||
             'Property Owner',
           owner_id: liveProp.owner_id,
           amenities: Array.isArray(liveProp.amenities) ? liveProp.amenities : [],
-          images: realPhotos.length > 0 ? realPhotos : [FALLBACK_PROPERTY_IMAGE],
+          images:
+            realPhotos.length > 0
+              ? realPhotos
+              : [getCategoryFallbackImage(liveProp.category, liveProp.sub_category)],
           hasRealPhotos: realPhotos.length > 0,
           videos: realVideos,
         })
@@ -675,10 +683,11 @@ export default function PropertyDetailPage() {
 
         {/* Gallery / Multi-Image Viewer & Walkthrough Videos */}
         {(() => {
+          const categoryFallback = getCategoryFallbackImage(property.category, property.sub_category)
           const safeActiveSrc =
             failedImages[property.images[activeImageIdx]]
-              ? FALLBACK_PROPERTY_IMAGE
-              : property.images[activeImageIdx] || FALLBACK_PROPERTY_IMAGE
+              ? categoryFallback
+              : property.images[activeImageIdx] || categoryFallback
 
           const highlights: Array<{ label: string; value: string }> = []
           if (property.area_sqft && property.area_sqft > 0) {
@@ -766,7 +775,7 @@ export default function PropertyDetailPage() {
                 {property.images.length > 1 && (
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
                     {property.images.map((img: string, idx: number) => {
-                      const thumbSrc = failedImages[img] ? FALLBACK_PROPERTY_IMAGE : img
+                      const thumbSrc = failedImages[img] ? categoryFallback : img
                       return (
                         <button
                           key={`${img}-${idx}`}
@@ -1157,12 +1166,12 @@ export default function PropertyDetailPage() {
                 <Card key={sim.id} className="overflow-hidden hover:shadow-md transition-all flex flex-col justify-between">
                   <div className="h-40 bg-slate-100 relative">
                     <Image
-                      src={sim.image_url || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=600&q=80'}
+                      src={sim.image_url || getCategoryFallbackImage(sim.category, sim.sub_category)}
                       alt={sim.title}
                       fill
                       loading="lazy"
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      unoptimized={!canOptimizeImage(sim.image_url || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=600&q=80')}
+                      unoptimized={!canOptimizeImage(sim.image_url || getCategoryFallbackImage(sim.category, sim.sub_category))}
                       className="object-cover"
                     />
                     <div className="absolute top-2 right-2 bg-[#0F2D4A]/90 text-[#10B981] font-black text-[11px] px-2 py-0.5 rounded-full shadow-sm">

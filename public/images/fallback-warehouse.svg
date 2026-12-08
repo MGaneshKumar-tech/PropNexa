@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#F1F5F9"/>
+  <rect y="375" width="800" height="125" fill="#CBD5E1"/>
+  <path d="M160 225 L400 135 L640 225 L640 375 L160 375 Z" fill="#0F2D4A"/>
+  <rect x="235" y="245" width="150" height="130" rx="4" fill="#475569" stroke="#94A3B8" stroke-width="3"/>
+  <rect x="415" y="245" width="150" height="130" rx="4" fill="#475569" stroke="#94A3B8" stroke-width="3"/>
+  <line x1="235" y1="280" x2="385" y2="280" stroke="#CBD5E1" stroke-width="2"/>
+  <line x1="235" y1="315" x2="385" y2="315" stroke="#CBD5E1" stroke-width="2"/>
+  <line x1="415" y1="280" x2="565" y2="280" stroke="#CBD5E1" stroke-width="2"/>
+  <line x1="415" y1="315" x2="565" y2="315" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="355" y="180" width="90" height="22" rx="4" fill="#10B981"/>
+  <text x="400" y="442" text-anchor="middle" fill="#0F2D4A" font-family="system-ui, sans-serif" font-size="20" font-weight="700">Warehouse &amp; Industrial Preview Unavailable</text>
+</svg>

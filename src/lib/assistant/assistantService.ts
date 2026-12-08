@@ -252,7 +252,7 @@ export async function generateAssistantResponse(
       ])
 
       return {
-        reply: `**System Operations Summary (Admin):**\n- **Total Users:** ${totalUsers || 0}\n- **Published Properties (Real + Demo):** ${publishedProps || 0} / ${totalProps || 0}\n- **Awaiting Verification Review:** ${pendingReview || 0}\n- **Pending Listing Reports:** ${pendingReports || 0}\n\nOpen the **Admin Dashboard** (/admin) tabs to inspect evidence documents, moderate reports, or audit system logs.`,
+        reply: `**System Operations Summary (Admin):**\n- **Total Users:** ${totalUsers || 0}\n- **Published Properties:** ${publishedProps || 0} / ${totalProps || 0}\n- **Awaiting Verification Review:** ${pendingReview || 0}\n- **Pending Listing Reports:** ${pendingReports || 0}\n\nOpen the **Admin Dashboard** (/admin) tabs to inspect evidence documents, moderate reports, or audit system logs.`,
         sourceCategory: 'Role Account Data',
         intent: 'admin_summary',
         properties: [],
@@ -307,7 +307,7 @@ export async function generateAssistantResponse(
       ]
         .filter(Boolean)
         .join(', ')
-      return `${idx + 1}. **${p.title}** (${p.is_demo ? 'Demo Property' : 'Owner Listing'}) — **${formatInr(p.price, p.listing_type)}** in ${p.locality ? `${p.locality}, ` : ''}${p.city}${specs ? ` • ${specs}` : ''}`
+      return `${idx + 1}. **${p.title}** (${p.sub_category || p.category} • ${p.listing_type.toUpperCase()}) — **${formatInr(p.price, p.listing_type)}** in ${p.locality ? `${p.locality}, ` : ''}${p.city}${specs ? ` • ${specs}` : ''}`
     })
 
     return {
@@ -330,8 +330,6 @@ export async function generateAssistantResponse(
     const allPublished: UnifiedPropertyItem[] = await fetchAllEligiblePublishedProperties(500)
 
     if (/\b(how\s+many\s+propert|total\s+propert|list\s+all|show\s+all\s+published)\b/i.test(lower)) {
-      const realCount = allPublished.filter((p) => !p.is_demo).length
-      const demoCount = allPublished.filter((p) => p.is_demo).length
       const topCards: AssistantPropertyCard[] = allPublished.slice(0, 6).map((p) => ({
         id: p.id,
         title: p.title,
@@ -354,7 +352,7 @@ export async function generateAssistantResponse(
       }))
 
       return {
-        reply: `PropNexa currently has **${allPublished.length} published properties** available for discovery (**${realCount} real owner listing(s)** and **${demoCount} demo listings**). Here are the newest listings—ask me about any city, budget, category, or amenity to filter them!`,
+        reply: `PropNexa currently has **${allPublished.length} published properties** available for discovery. Here are the newest listings—ask me about any city, budget, category, or amenity to filter them!`,
         sourceCategory: 'Database Property Search',
         intent: 'catalog_summary',
         properties: topCards,
@@ -365,6 +363,19 @@ export async function generateAssistantResponse(
     }
 
     const req = mergeRequirements(previousSearchContext, message)
+    if (req.needsCategoryClarification) {
+      return {
+        reply:
+          'To make sure I only show relevant listings, which **property category** are you looking for — **Independent House**, **Apartment**, **Villa**, **Residential Plot**, **Commercial Land**, **Commercial Shop**, **Office Space**, **Farmhouse**, or **Warehouse**?',
+        sourceCategory: 'Database Property Search',
+        intent: 'category_clarification',
+        properties: [],
+        alternatives: [],
+        extractedRequirements: req,
+        nextSearchContext: req,
+      }
+    }
+
     const tiered = evaluateAndClassifyMatches(allPublished, req)
     const primaryCards = [...tiered.exactMatches, ...tiered.strongMatches].slice(0, 6).map(toCard)
     const altCards = tiered.relatedAlternatives.slice(0, 4).map(toCard)
@@ -384,7 +395,7 @@ export async function generateAssistantResponse(
       const intro =
         exactCount > 0
           ? `Found **${exactCount} exact match${exactCount === 1 ? '' : 'es'}**${strongCount > 0 ? ` and **${strongCount} strong match${strongCount === 1 ? '' : 'es'}**` : ''} for ${summaryBits.join(' ') || 'your search'}:`
-          : `No exact matches matched every constraint, so I am showing **${strongCount} strong match${strongCount === 1 ? '' : 'es'}** for ${summaryBits.join(' ') || 'your search'}:`
+          : `No exact matches matched every constraint, so I am showing **${strongCount} close match${strongCount === 1 ? '' : 'es'}** within the same property category (${req.property_type || req.category || 'requested type'}):`
 
       const clarify =
         req.missingHints.length > 0 && exactCount + strongCount > 6
@@ -402,18 +413,31 @@ export async function generateAssistantResponse(
       }
     }
 
-    // Honest no-match response + related alternatives (never fake cards)
-    const altText =
+    // Only surface same-category alternatives after user explicitly agrees to see alternatives
+    if (req.includeAlternativesRequested && altCards.length > 0) {
+      return {
+        reply: `Here ${altCards.length === 1 ? 'is 1 related alternative' : `are ${altCards.length} related alternatives`} within the same **${req.property_type || req.category || 'requested'}** category, with key differences highlighted:`,
+        sourceCategory: 'Database Property Search',
+        intent: 'property_alternatives_opt_in',
+        properties: [],
+        alternatives: altCards,
+        extractedRequirements: req,
+        nextSearchContext: req,
+      }
+    }
+
+    // Honest no-match response (never mixes unrelated categories or shows alternatives unasked)
+    const altPrompt =
       altCards.length > 0
-        ? ` Here ${altCards.length === 1 ? 'is 1 related alternative' : `are ${altCards.length} related alternatives`} from published listings with key differences noted:`
-        : ' You can try broadening the city, property type, or budget range, or open **Explore** to view all published listings.'
+        ? ` We found ${altCards.length} related **${req.property_type || req.category || 'same-category'}** alternative(s) in nearby areas or higher budgets—type **"Yes, show alternatives"** or click below if you would like to view them.`
+        : ' You can widen your city or budget range, or open **Explore** to browse all published listings.'
 
     return {
-      reply: `${tiered.noExactMatchMessage || "Currently, we don't have an exact matching property for your criteria."}${altText}`,
+      reply: `${tiered.noExactMatchMessage || "Currently, we don't have an exact matching property for your criteria."}${altPrompt}`,
       sourceCategory: 'Database Property Search',
       intent: 'property_no_exact_match',
       properties: [],
-      alternatives: altCards,
+      alternatives: [],
       extractedRequirements: req,
       nextSearchContext: req,
     }

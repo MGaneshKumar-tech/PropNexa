@@ -627,7 +627,7 @@ function OwnerDashboardContent() {
                   <div>
                     <span className="text-xs text-gray-400 font-semibold uppercase block">Total Property Views</span>
                     <span className="text-2xl font-extrabold text-[#0F2D4A]">
-                      {analytics?.summary.totalViews || 0}
+                      {isLoadingAnalytics && !analytics ? '—' : analytics?.summary.totalViews || 0}
                     </span>
                     <div className="text-[11px] text-gray-500 pt-0.5">
                       {analytics?.summary.uniqueViews || 0} Unique Viewers
@@ -642,7 +642,7 @@ function OwnerDashboardContent() {
                   <div>
                     <span className="text-xs text-gray-400 font-semibold uppercase block">Inquiries & Leads</span>
                     <span className="text-2xl font-extrabold text-[#0F2D4A]">
-                      {analytics?.summary.totalInquiries || 0}
+                      {isLoadingAnalytics && !analytics ? '—' : analytics?.summary.totalInquiries || 0}
                     </span>
                     <div className="text-[11px] text-gray-500 pt-0.5">
                       {analytics?.summary.favoriteCount || 0} Customer Favorites
@@ -657,7 +657,7 @@ function OwnerDashboardContent() {
                   <div>
                     <span className="text-xs text-gray-400 font-semibold uppercase block">Visits Scheduled</span>
                     <span className="text-2xl font-extrabold text-[#0F2D4A]">
-                      {analytics?.summary.totalVisits || 0}
+                      {isLoadingAnalytics && !analytics ? '—' : analytics?.summary.totalVisits || 0}
                     </span>
                     <div className="text-[11px] text-gray-500 pt-0.5">
                       {analytics?.summary.completedVisits || 0} Completed Visits
@@ -672,7 +672,7 @@ function OwnerDashboardContent() {
                   <div>
                     <span className="text-xs text-gray-400 font-semibold uppercase block">Inquiry-to-Visit Rate</span>
                     <span className="text-2xl font-extrabold text-amber-600">
-                      {analytics?.summary.conversionRate || '0.0%'}
+                      {isLoadingAnalytics && !analytics ? '—' : analytics?.summary.conversionRate || '0.0%'}
                     </span>
                     <div className="text-[11px] text-gray-500 pt-0.5">
                       Database Aggregated Conversion

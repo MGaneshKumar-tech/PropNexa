@@ -39,6 +39,7 @@ import {
   extractRequirementsFromQuery,
   type ExtractedPropertyRequirement,
 } from '@/lib/search/nlRequirementExtractor'
+import { getCategoryFallbackImage } from '@/lib/utils/propertyFallbackImage'
 
 export interface FindIdealPropertyWizardProps {
   onRequirementSaved?: () => void
@@ -68,12 +69,14 @@ export function FindIdealPropertyWizard({
   const [noExactMatchMessage, setNoExactMatchMessage] = useState<string | null>(null)
   const [strongMatches, setStrongMatches] = useState<any[]>([])
   const [relatedAlternatives, setRelatedAlternatives] = useState<any[]>([])
+  const [showAlternatives, setShowAlternatives] = useState(false)
 
   const runNaturalLanguageSearch = async (rawQuery: string) => {
     const trimmed = rawQuery.trim()
     if (!trimmed) return
     setIsSearching(true)
     setSearchError(null)
+    setShowAlternatives(false)
     try {
       const res = await fetch('/api/recommendations', {
         method: 'POST',
@@ -127,18 +130,28 @@ export function FindIdealPropertyWizard({
     }
 
     // Populate clean wizard form fields ONLY from what user asked (do not carry stale constraints)
-    const txType: 'buy' | 'rent' | 'lease' =
-      extracted.transaction_type === 'sale' ? 'buy' : extracted.transaction_type || 'rent'
+    const txType: 'buy' | 'rent' | 'lease' | '' =
+      extracted.transaction_type === 'sale' ? 'buy' : extracted.transaction_type || ''
     setFormData((prev) => ({
       ...prev,
       transaction_type: txType,
       category:
-        extracted.category === 'commercial' || extracted.category === 'land' ? extracted.category : 'residential',
-      sub_category: extracted.property_type || (extracted.category === 'commercial' ? 'Office' : extracted.category === 'land' ? 'Residential Land' : 'Apartment'),
+        extracted.category === 'commercial' || extracted.category === 'land' || extracted.category === 'other'
+          ? extracted.category
+          : 'residential',
+      sub_category:
+        extracted.property_type ||
+        (extracted.category === 'commercial'
+          ? 'Office Space'
+          : extracted.category === 'land'
+          ? 'Residential Plot'
+          : extracted.category === 'other'
+          ? 'Warehouse'
+          : 'Apartment'),
       city: extracted.city || '',
       locality: extracted.locality || '',
       min_budget: extracted.min_budget ? String(extracted.min_budget) : '',
-      max_budget: extracted.max_budget ? String(extracted.max_budget) : prev.max_budget,
+      max_budget: extracted.max_budget ? String(extracted.max_budget) : '',
       bedrooms: extracted.bedrooms ? String(extracted.bedrooms) : '',
       bathrooms: extracted.bathrooms ? String(extracted.bathrooms) : '',
       min_area_sqft: extracted.min_area_sqft ? String(extracted.min_area_sqft) : '',
@@ -161,24 +174,24 @@ export function FindIdealPropertyWizard({
 
   // Form State
   const [formData, setFormData] = useState({
-    // Step 1: Transaction Type
-    transaction_type: 'rent' as 'buy' | 'rent' | 'lease',
+    // Step 1: Transaction Type (optional '' means any deal type)
+    transaction_type: '' as 'buy' | 'rent' | 'lease' | '',
     // Step 2: Property Category & Subcategory
-    category: 'residential' as 'residential' | 'commercial' | 'land',
+    category: 'residential' as 'residential' | 'commercial' | 'land' | 'other' | '',
     sub_category: 'Apartment',
-    // Step 3: Location
-    city: 'Chennai',
+    // Step 3: Location (empty = any city)
+    city: '',
     locality: '',
-    // Step 4: Budget
+    // Step 4: Budget (empty = any budget)
     min_budget: '',
-    max_budget: '40000',
-    // Step 5: Additional Requirements
-    bedrooms: '2',
-    bathrooms: '2',
-    min_area_sqft: '1000',
+    max_budget: '',
+    // Step 5: Additional Requirements (all optional unless selected by customer)
+    bedrooms: '',
+    bathrooms: '',
+    min_area_sqft: '',
     furnishing: 'any' as 'any' | 'unfurnished' | 'semi-furnished' | 'fully-furnished',
     parking: 'any' as 'any' | 'car' | 'bike' | 'both',
-    amenities: ['Power Backup', 'Covered Car Parking'] as string[],
+    amenities: [] as string[],
     // Mandatory vs Flexible Flags
     mandatory_location: true,
     mandatory_budget: true,
@@ -189,11 +202,12 @@ export function FindIdealPropertyWizard({
 
   const totalSteps = 6
 
-  // Exact subcategories specified in project requirements
+  // Exact subcategories matching DB & search service
   const availableSubCategories: Record<string, string[]> = {
-    residential: ['Apartment', 'Independent House', 'Villa', 'Residential Plot'],
-    commercial: ['Office', 'Shop', 'Warehouse', 'Commercial Building'],
-    land: ['Residential Land', 'Commercial Land', 'Agricultural Land'],
+    residential: ['Apartment', 'Independent House', 'Villa', 'Studio'],
+    commercial: ['Office Space', 'Commercial Shop', 'Showroom', 'Warehouse'],
+    land: ['Residential Plot', 'Commercial Land'],
+    other: ['Warehouse', 'Farmhouse', 'Guest House'],
   }
 
   const commonAmenities = [
@@ -283,31 +297,32 @@ export function FindIdealPropertyWizard({
     if (e) e.preventDefault()
     setIsSearching(true)
     setSearchError(null)
+    setShowAlternatives(false)
     const activeData = overrideData || formData
 
     try {
       const normalizedTxType = activeData.transaction_type === 'buy' ? 'sale' : activeData.transaction_type
 
       const requestPayload = {
-        title: `Seeking ${activeData.sub_category} in ${activeData.locality || activeData.city}`,
+        title: `Seeking ${activeData.sub_category || activeData.category || 'property'}${activeData.city ? ` in ${activeData.locality || activeData.city}` : ''}`,
         transaction_type: normalizedTxType,
         category: activeData.category,
         property_type: activeData.sub_category,
-        city: activeData.city.trim() || 'Chennai',
+        city: activeData.city.trim(),
         locality: activeData.locality.trim(),
         min_budget: Number(activeData.min_budget) || 0,
-        max_budget: Number(activeData.max_budget) || 100000,
-        flexible_budget: overrideRelaxed ? true : !activeData.mandatory_budget,
+        max_budget: Number(activeData.max_budget) || 0,
+        flexible_budget: overrideRelaxed ? true : !(Number(activeData.max_budget) > 0 && activeData.mandatory_budget),
         bedrooms: Number(activeData.bedrooms) || 0,
         bathrooms: Number(activeData.bathrooms) || 0,
         min_area_sqft: Number(activeData.min_area_sqft) || 0,
         amenities: activeData.amenities,
         mandatory_flags: {
-          location: overrideRelaxed ? false : activeData.mandatory_location,
-          budget: overrideRelaxed ? false : activeData.mandatory_budget,
-          bedrooms: overrideRelaxed ? false : activeData.mandatory_bedrooms,
-          property_type: activeData.mandatory_property_type,
-          amenities: activeData.mandatory_amenities,
+          location: overrideRelaxed ? false : Boolean(activeData.city.trim()) && activeData.mandatory_location,
+          budget: overrideRelaxed ? false : Number(activeData.max_budget) > 0 && activeData.mandatory_budget,
+          bedrooms: overrideRelaxed ? false : Number(activeData.bedrooms) > 0 && activeData.mandatory_bedrooms,
+          property_type: Boolean(activeData.sub_category) && activeData.mandatory_property_type,
+          amenities: activeData.amenities.length > 0 && activeData.mandatory_amenities,
         },
       }
 
@@ -507,11 +522,29 @@ export function FindIdealPropertyWizard({
                   <p className="text-xs text-gray-500">Choose whether you are looking to buy, rent, or lease property.</p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, transaction_type: '' })}
+                    className={`p-5 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
+                      formData.transaction_type === ''
+                        ? 'border-[#10B981] bg-emerald-50/40 shadow-xs ring-2 ring-[#10B981]/20'
+                        : 'border-gray-200 hover:border-gray-300 bg-white'
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#0F2D4A] flex items-center justify-center font-bold">
+                      <Filter className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-extrabold text-[#0F2D4A] text-base">Any Deal Type</h4>
+                      <p className="text-xs text-gray-500 mt-0.5">Filter by property category without restricting Sale/Rent/Lease.</p>
+                    </div>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setFormData({ ...formData, transaction_type: 'buy' })}
-                    className={`p-6 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
+                    className={`p-5 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
                       formData.transaction_type === 'buy'
                         ? 'border-[#10B981] bg-emerald-50/40 shadow-xs ring-2 ring-[#10B981]/20'
                         : 'border-gray-200 hover:border-gray-300 bg-white'
@@ -529,7 +562,7 @@ export function FindIdealPropertyWizard({
                   <button
                     type="button"
                     onClick={() => setFormData({ ...formData, transaction_type: 'rent' })}
-                    className={`p-6 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
+                    className={`p-5 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
                       formData.transaction_type === 'rent'
                         ? 'border-[#10B981] bg-emerald-50/40 shadow-xs ring-2 ring-[#10B981]/20'
                         : 'border-gray-200 hover:border-gray-300 bg-white'
@@ -547,7 +580,7 @@ export function FindIdealPropertyWizard({
                   <button
                     type="button"
                     onClick={() => setFormData({ ...formData, transaction_type: 'lease' })}
-                    className={`p-6 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
+                    className={`p-5 rounded-2xl border-2 text-left transition-all space-y-3 cursor-pointer ${
                       formData.transaction_type === 'lease'
                         ? 'border-[#10B981] bg-emerald-50/40 shadow-xs ring-2 ring-[#10B981]/20'
                         : 'border-gray-200 hover:border-gray-300 bg-white'
@@ -573,11 +606,12 @@ export function FindIdealPropertyWizard({
                   <p className="text-xs text-gray-500">Select the asset category and specific property type layout.</p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {[
-                    { key: 'residential', label: 'Residential', icon: Home, desc: 'Apartments, Houses, Villas' },
-                    { key: 'commercial', label: 'Commercial', icon: Briefcase, desc: 'Offices, Shops, Buildings' },
-                    { key: 'land', label: 'Land / Plot', icon: TreePine, desc: 'Residential, Commercial & Farmland' },
+                    { key: 'residential', label: 'Residential', icon: Home, desc: 'Apartments, Houses, Villas, Studios' },
+                    { key: 'commercial', label: 'Commercial', icon: Briefcase, desc: 'Offices, Shops, Showrooms' },
+                    { key: 'land', label: 'Land / Plot', icon: TreePine, desc: 'Residential Plots & Commercial Land' },
+                    { key: 'other', label: 'Other / Industrial', icon: Building2, desc: 'Warehouses, Farmhouses, Guest Houses' },
                   ].map((cat) => {
                     const IconComp = cat.icon
                     const isSelected = formData.category === cat.key
@@ -586,10 +620,14 @@ export function FindIdealPropertyWizard({
                         key={cat.key}
                         type="button"
                         onClick={() => {
+                          const isNonBedroom = cat.key === 'land' || cat.key === 'commercial'
                           setFormData({
                             ...formData,
                             category: cat.key as any,
                             sub_category: availableSubCategories[cat.key][0],
+                            bedrooms: isNonBedroom ? '' : formData.bedrooms,
+                            bathrooms: isNonBedroom ? '' : formData.bathrooms,
+                            furnishing: isNonBedroom ? 'any' : formData.furnishing,
                           })
                         }}
                         className={`p-4 rounded-2xl border-2 text-left transition-all space-y-2 cursor-pointer ${
@@ -800,6 +838,7 @@ export function FindIdealPropertyWizard({
                         onChange={(e) => setFormData({ ...formData, bedrooms: e.target.value })}
                         className="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-2.5 text-xs font-medium focus:ring-2 focus:ring-[#10B981] focus:outline-none cursor-pointer"
                       >
+                        <option value="">Any BHK (Optional)</option>
                         <option value="1">1 BHK</option>
                         <option value="2">2 BHK</option>
                         <option value="3">3 BHK</option>
@@ -816,6 +855,7 @@ export function FindIdealPropertyWizard({
                         onChange={(e) => setFormData({ ...formData, bathrooms: e.target.value })}
                         className="w-full bg-gray-50 border border-gray-300 rounded-xl px-4 py-2.5 text-xs font-medium focus:ring-2 focus:ring-[#10B981] focus:outline-none cursor-pointer"
                       >
+                        <option value="">Any Bathrooms (Optional)</option>
                         <option value="1">1 Bathroom</option>
                         <option value="2">2 Bathrooms</option>
                         <option value="3">3+ Bathrooms</option>
@@ -1142,7 +1182,7 @@ export function FindIdealPropertyWizard({
               </div>
             </div>
 
-            {/* NO EXACT MATCH NOTICE */}
+            {/* NO EXACT MATCH NOTICE + EXPLICIT ALTERNATIVES CONSENT */}
             {!hasExactMatch && noExactMatchMessage && (
               <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                 <div className="flex items-start gap-2.5 text-amber-900">
@@ -1152,22 +1192,38 @@ export function FindIdealPropertyWizard({
                     <p className="text-amber-800 mt-0.5">{noExactMatchMessage}</p>
                   </div>
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setHasSearched(false)}
-                  className="font-bold bg-white shrink-0"
-                >
-                  Adjust Search
-                </Button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {relatedAlternatives.length > 0 && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setShowAlternatives((prev) => !prev)}
+                      className="font-bold"
+                    >
+                      {showAlternatives
+                        ? 'Hide Alternatives'
+                        : `View ${relatedAlternatives.length} Same-Category Alternative${relatedAlternatives.length === 1 ? '' : 's'}`}
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setHasSearched(false)}
+                    className="font-bold bg-white"
+                  >
+                    Adjust Search
+                  </Button>
+                </div>
               </div>
             )}
 
-            {/* TIERED PROPERTY CARDS HELPER */}
+            {/* TIERED PROPERTY CARDS HELPER (Alternatives hidden unless explicitly opted in) */}
             {[
               { key: 'exact', label: 'Exact Matches', items: results, badgeClass: 'bg-emerald-600 text-white' },
-              { key: 'strong', label: 'Strong Matches', items: strongMatches, badgeClass: 'bg-teal-600 text-white' },
-              { key: 'alt', label: 'Related Alternatives (Differences Explained)', items: relatedAlternatives, badgeClass: 'bg-amber-600 text-white' },
+              { key: 'strong', label: 'Close Matches (Same Category)', items: strongMatches, badgeClass: 'bg-teal-600 text-white' },
+              ...(showAlternatives
+                ? [{ key: 'alt', label: 'Related Alternatives (Same Category Only — Opt-In)', items: relatedAlternatives, badgeClass: 'bg-amber-600 text-white' }]
+                : []),
             ]
               .filter((section) => section.items.length > 0)
               .map((section) => (
@@ -1198,10 +1254,11 @@ export function FindIdealPropertyWizard({
                         >
                           <div>
                             <div className="relative h-48 bg-slate-100 overflow-hidden">
-                              {(() => {
+                                {(() => {
+                                const fallbackImg = getCategoryFallbackImage(prop.category, prop.sub_category)
                                 const hasImg = Boolean(prop.image_url && prop.image_url.trim())
                                 const isFallback = !hasImg || Boolean(failedWizardImgs[prop.id])
-                                const coverSrc = isFallback ? '/images/property-fallback.svg' : prop.image_url
+                                const coverSrc = isFallback ? fallbackImg : prop.image_url
                                 return (
                                   <>
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1227,11 +1284,7 @@ export function FindIdealPropertyWizard({
                                 <span className={`${section.badgeClass} px-2.5 py-1 rounded-full text-[10px] font-black shadow-xs`}>
                                   {score}% {section.key === 'exact' ? 'Exact' : section.key === 'strong' ? 'Strong' : 'Alternative'}
                                 </span>
-                                {prop.is_demo ? (
-                                  <span className="bg-amber-500/95 text-white px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase">
-                                    Demo Property
-                                  </span>
-                                ) : (
+                                {!prop.is_demo && (
                                   <span className="bg-[#0F2D4A]/90 text-white px-2.5 py-1 rounded-full text-[10px] font-extrabold">
                                     {prop.verification_stage === 'approved' ? 'Verified' : 'Owner Listed'}
                                   </span>

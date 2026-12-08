@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#F8FAFC"/>
+  <rect y="370" width="800" height="130" fill="#E2E8F0"/>
+  <rect x="180" y="140" width="440" height="230" rx="10" fill="#FFFFFF" stroke="#0F2D4A" stroke-width="4"/>
+  <rect x="180" y="140" width="440" height="48" rx="8" fill="#0F2D4A"/>
+  <rect x="220" y="218" width="140" height="120" rx="6" fill="#DBEAFE" stroke="#1E3A5F" stroke-width="3"/>
+  <rect x="440" y="218" width="140" height="120" rx="6" fill="#DBEAFE" stroke="#1E3A5F" stroke-width="3"/>
+  <rect x="378" y="252" width="44" height="118" rx="4" fill="#10B981"/>
+  <text x="400" y="438" text-anchor="middle" fill="#0F2D4A" font-family="system-ui, sans-serif" font-size="20" font-weight="700">Commercial Space Preview Unavailable</text>
+</svg>

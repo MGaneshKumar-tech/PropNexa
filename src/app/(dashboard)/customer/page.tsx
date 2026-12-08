@@ -37,10 +37,12 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { PropertyCard } from '@/components/ui/PropertyCard'
 import type { PropertyCompareItem } from '@/components/ui/CompareModal'
+import { PropertyCardSkeleton } from '@/components/ui/Skeleton'
 import { createClient } from '@/lib/supabase/client'
 import { isVideoUrl } from '@/lib/supabase/storage'
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
 import { usePortalSession } from '@/components/providers/PortalSessionProvider'
+import { getCategoryForSubCategory } from '@/lib/search/nlRequirementExtractor'
 
 const CompareModal = dynamic(
   () => import('@/components/ui/CompareModal').then((m) => m.CompareModal),
@@ -106,6 +108,7 @@ function CustomerDashboardContent() {
   const [discoverLimit, setDiscoverLimit] = useState(12)
   const [discoverSearch, setDiscoverSearch] = useState('')
   const [discoverCategory, setDiscoverCategory] = useState('')
+  const [discoverSubCategory, setDiscoverSubCategory] = useState('')
   const [discoverType, setDiscoverType] = useState('')
   const [discoverSort, setDiscoverSort] = useState('newest')
   const [isLoadingDiscover, setIsLoadingDiscover] = useState(true)
@@ -265,6 +268,7 @@ function CustomerDashboardContent() {
       const params = new URLSearchParams()
       if (discoverSearch.trim()) params.set('q', discoverSearch.trim())
       if (discoverCategory) params.set('category', discoverCategory)
+      if (discoverSubCategory) params.set('sub_category', discoverSubCategory)
       if (discoverType) params.set('listing_type', discoverType)
       params.set('sort_by', discoverSort)
       params.set('page', String(discoverPage))
@@ -315,7 +319,7 @@ function CustomerDashboardContent() {
     }, 200)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [discoverSearch, discoverCategory, discoverType, discoverSort, discoverPage, discoverLimit])
+  }, [discoverSearch, discoverCategory, discoverSubCategory, discoverType, discoverSort, discoverPage, discoverLimit])
 
   const handleToggleDiscoverFavorite = async (propertyId: string) => {
     if (!currentUserId) return
@@ -797,12 +801,12 @@ function CustomerDashboardContent() {
         {activeTab === 'discover' && (
           <div className="space-y-6">
             <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-                <div className="lg:col-span-2 relative">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
+                <div className="sm:col-span-2 lg:col-span-2 relative">
                   <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
-                    placeholder="Search city, locality, address, or title..."
+                    placeholder="e.g. Madurai land, Chennai house, villa, Anna Nagar..."
                     value={discoverSearch}
                     onChange={(e) => {
                       setDiscoverSearch(e.target.value)
@@ -815,6 +819,7 @@ function CustomerDashboardContent() {
                   value={discoverCategory}
                   onChange={(e) => {
                     setDiscoverCategory(e.target.value)
+                    setDiscoverSubCategory('')
                     setDiscoverPage(1)
                   }}
                   className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
@@ -824,6 +829,31 @@ function CustomerDashboardContent() {
                   <option value="commercial">Commercial</option>
                   <option value="land">Plots &amp; Land</option>
                   <option value="other">Other</option>
+                </select>
+                <select
+                  value={discoverSubCategory}
+                  onChange={(e) => {
+                    const nextSub = e.target.value
+                    setDiscoverSubCategory(nextSub)
+                    const mappedCat = getCategoryForSubCategory(nextSub)
+                    if (mappedCat) setDiscoverCategory(mappedCat)
+                    setDiscoverPage(1)
+                  }}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
+                >
+                  <option value="">All Property Types</option>
+                  <option value="Independent House">Independent House</option>
+                  <option value="Apartment">Apartment / Flat</option>
+                  <option value="Villa">Villa</option>
+                  <option value="Studio">Studio</option>
+                  <option value="Residential Plot">Residential Plot / Land</option>
+                  <option value="Commercial Land">Commercial Land</option>
+                  <option value="Commercial Shop">Commercial Shop</option>
+                  <option value="Office Space">Office Space</option>
+                  <option value="Showroom">Showroom</option>
+                  <option value="Warehouse">Warehouse</option>
+                  <option value="Farmhouse">Farmhouse</option>
+                  <option value="Guest House">Guest House</option>
                 </select>
                 <select
                   value={discoverType}
@@ -853,11 +883,29 @@ function CustomerDashboardContent() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-xs text-gray-500 font-semibold">
-                <span>
-                  {isLoadingDiscover
-                    ? 'Loading published properties...'
-                    : `Showing ${discoverListings.length} of ${discoverTotalCount} published properties`}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>
+                    {isLoadingDiscover
+                      ? 'Loading published properties...'
+                      : `Showing ${discoverListings.length} of ${discoverTotalCount} published properties`}
+                  </span>
+                  {(discoverSearch || discoverCategory || discoverSubCategory || discoverType) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDiscoverSearch('')
+                        setDiscoverCategory('')
+                        setDiscoverSubCategory('')
+                        setDiscoverType('')
+                        setDiscoverSort('newest')
+                        setDiscoverPage(1)
+                      }}
+                      className="text-[#10B981] hover:underline font-bold cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <X className="w-3.5 h-3.5" /> Clear Filters
+                    </button>
+                  )}
+                </div>
                 <div className="flex items-center gap-3">
                   {compareItems.length > 0 && (
                     <Button
@@ -895,8 +943,10 @@ function CustomerDashboardContent() {
             )}
 
             {isLoadingDiscover ? (
-              <div className="p-12 text-center text-xs text-gray-500 flex items-center justify-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin text-[#10B981]" /> Loading published listings...
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <PropertyCardSkeleton />
+                <PropertyCardSkeleton />
+                <PropertyCardSkeleton />
               </div>
             ) : discoverListings.length > 0 ? (
               <>
@@ -943,9 +993,28 @@ function CustomerDashboardContent() {
                 )}
               </>
             ) : (
-              <div className="p-12 text-center text-xs text-gray-500 bg-white rounded-2xl border border-dashed border-gray-200 space-y-2">
-                <p className="font-bold text-[#0F2D4A] text-sm">No published properties match your current view.</p>
-                <p>Adjust your search filters or start the Guided Search Wizard.</p>
+              <div className="p-12 text-center text-xs text-gray-500 bg-white rounded-2xl border border-dashed border-gray-200 space-y-3">
+                <p className="font-bold text-[#0F2D4A] text-sm">
+                  No {discoverSubCategory || discoverCategory || 'matching'} properties are currently available.
+                </p>
+                <p>No published listings satisfy all active filters. Adjust or clear your search criteria to view available listings.</p>
+                {(discoverSearch || discoverCategory || discoverSubCategory || discoverType) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setDiscoverSearch('')
+                      setDiscoverCategory('')
+                      setDiscoverSubCategory('')
+                      setDiscoverType('')
+                      setDiscoverSort('newest')
+                      setDiscoverPage(1)
+                    }}
+                    className="font-bold"
+                  >
+                    Clear Search &amp; Filters
+                  </Button>
+                )}
               </div>
             )}
           </div>

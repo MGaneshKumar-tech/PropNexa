@@ -15,7 +15,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
+  X,
 } from 'lucide-react'
+import { getCategoryForSubCategory } from '@/lib/search/nlRequirementExtractor'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Button } from '@/components/ui/Button'
@@ -393,24 +395,37 @@ function ExploreContent() {
         <>
           {/* Filter Controls Panel */}
           <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
               {/* Search Input */}
-              <div className="lg:col-span-2">
+              <div className="sm:col-span-2 lg:col-span-2">
                 <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                  Location / Keyword
+                  Location / Keyword / Natural Search
                 </label>
                 <div className="relative">
                   <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-                  <input
+                    <input
                     type="text"
-                    placeholder="City, locality, address, or title..."
+                    placeholder="e.g. Madurai land, Chennai house, villa, Anna Nagar..."
                     value={keyword}
                     onChange={(e) => {
                       setKeyword(e.target.value)
                       setPage(1)
                     }}
-                    className="w-full pl-9 pr-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                    className="w-full pl-9 pr-8 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
                   />
+                  {keyword && (
+                    <button
+                      type="button"
+                      aria-label="Clear search query"
+                      onClick={() => {
+                        setKeyword('')
+                        setPage(1)
+                      }}
+                      className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-700 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -422,7 +437,13 @@ function ExploreContent() {
                 <select
                   value={category}
                   onChange={(e) => {
-                    setCategory(e.target.value)
+                    const nextCat = e.target.value
+                    setCategory(nextCat)
+                    setSubCategory('')
+                    if (nextCat === 'land' || nextCat === 'commercial') {
+                      setBedrooms('')
+                      setBathrooms('')
+                    }
                     setPage(1)
                   }}
                   className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
@@ -431,7 +452,45 @@ function ExploreContent() {
                   <option value="residential">Residential</option>
                   <option value="commercial">Commercial</option>
                   <option value="land">Plots &amp; Land</option>
-                  <option value="other">Other</option>
+                  <option value="other">Other (Warehouse / Farm)</option>
+                </select>
+              </div>
+
+              {/* Sub-Category / Specific Type Select */}
+              <div>
+                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+                  Property Type
+                </label>
+                <select
+                  value={subCategory}
+                  onChange={(e) => {
+                    const nextSub = e.target.value
+                    setSubCategory(nextSub)
+                    const mappedCat = getCategoryForSubCategory(nextSub)
+                    if (mappedCat) {
+                      setCategory(mappedCat)
+                      if (mappedCat === 'land' || mappedCat === 'commercial') {
+                        setBedrooms('')
+                        setBathrooms('')
+                      }
+                    }
+                    setPage(1)
+                  }}
+                  className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+                >
+                  <option value="">All Property Types</option>
+                  <option value="Independent House">Independent House</option>
+                  <option value="Apartment">Apartment / Flat</option>
+                  <option value="Villa">Villa</option>
+                  <option value="Studio">Studio</option>
+                  <option value="Residential Plot">Residential Plot / Land</option>
+                  <option value="Commercial Land">Commercial Land</option>
+                  <option value="Commercial Shop">Commercial Shop</option>
+                  <option value="Office Space">Office Space</option>
+                  <option value="Showroom">Showroom</option>
+                  <option value="Warehouse">Warehouse</option>
+                  <option value="Farmhouse">Farmhouse</option>
+                  <option value="Guest House">Guest House</option>
                 </select>
               </div>
 
@@ -636,6 +695,87 @@ function ExploreContent() {
                 </select>
               </div>
             </div>
+
+            {hasActiveFilters && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 text-[11px]">
+                <span className="font-bold text-gray-400 uppercase tracking-wider mr-1">Active Criteria:</span>
+                {keyword.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKeyword('')
+                      setPage(1)
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[#0F2D4A] font-semibold cursor-pointer"
+                  >
+                    Search: &ldquo;{keyword.trim()}&rdquo; <X className="w-3 h-3" />
+                  </button>
+                )}
+                {category && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategory('')
+                      setSubCategory('')
+                      setPage(1)
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 border border-gray-200 text-[#0F2D4A] font-semibold capitalize cursor-pointer"
+                  >
+                    Category: {category} <X className="w-3 h-3" />
+                  </button>
+                )}
+                {subCategory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubCategory('')
+                      setPage(1)
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 border border-gray-200 text-[#0F2D4A] font-semibold cursor-pointer"
+                  >
+                    Type: {subCategory} <X className="w-3 h-3" />
+                  </button>
+                )}
+                {listingType && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setListingType('')
+                      setPage(1)
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#0F2D4A] font-semibold capitalize cursor-pointer"
+                  >
+                    Deal: {listingType} <X className="w-3 h-3" />
+                  </button>
+                )}
+                {(minPrice || maxPrice) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMinPrice('')
+                      setMaxPrice('')
+                      setPage(1)
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[#0F2D4A] font-semibold cursor-pointer"
+                  >
+                    Budget: {minPrice ? `₹${Number(minPrice).toLocaleString('en-IN')}` : '₹0'} –{' '}
+                    {maxPrice ? `₹${Number(maxPrice).toLocaleString('en-IN')}` : 'Any'} <X className="w-3 h-3" />
+                  </button>
+                )}
+                {bedrooms && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBedrooms('')
+                      setPage(1)
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 border border-gray-200 text-[#0F2D4A] font-semibold cursor-pointer"
+                  >
+                    {bedrooms}+ BHK <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {searchError && (
@@ -707,9 +847,9 @@ function ExploreContent() {
             </>
           ) : hasActiveFilters ? (
             <EmptyState
-              title="No published properties match your filters"
-              description="Try widening your budget range, changing location keywords, or resetting filters."
-              actionLabel="Reset All Filters"
+              title={`No ${subCategory || category || 'matching'} properties are currently available`}
+              description="No published listings satisfy all your active criteria. Adjust or clear your criteria above to view more properties."
+              actionLabel="Clear Search & Filters"
               onAction={resetFilters}
             />
           ) : (

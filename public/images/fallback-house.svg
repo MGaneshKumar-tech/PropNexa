@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#F1F5F9"/>
+  <rect y="370" width="800" height="130" fill="#E2E8F0"/>
+  <path d="M230 235 L400 115 L570 235 Z" fill="#0F2D4A"/>
+  <rect x="260" y="235" width="280" height="145" rx="6" fill="#FFFFFF" stroke="#0F2D4A" stroke-width="4"/>
+  <rect x="370" y="290" width="60" height="90" rx="4" fill="#10B981"/>
+  <rect x="290" y="265" width="52" height="50" rx="4" fill="#BAE6FD" stroke="#0F2D4A" stroke-width="3"/>
+  <rect x="458" y="265" width="52" height="50" rx="4" fill="#BAE6FD" stroke="#0F2D4A" stroke-width="3"/>
+  <text x="400" y="440" text-anchor="middle" fill="#0F2D4A" font-family="system-ui, sans-serif" font-size="20" font-weight="700">Independent House Preview Unavailable</text>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#F0FDF4"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#sky)"/>
+  <circle cx="650" cy="110" r="48" fill="#FDE68A"/>
+  <path d="M0 320 Q220 245 430 295 T800 270 L800 500 L0 500 Z" fill="#A7F3D0"/>
+  <path d="M0 355 Q260 300 520 345 T800 325 L800 500 L0 500 Z" fill="url(#hill)"/>
+  <rect x="250" y="340" width="300" height="90" rx="8" fill="#ECFDF5" fill-opacity="0.28" stroke="#FFFFFF" stroke-width="3" stroke-dasharray="10 8"/>
+  <line x1="250" y1="340" x2="250" y2="445" stroke="#0F2D4A" stroke-width="5"/>
+  <line x1="550" y1="340" x2="550" y2="445" stroke="#0F2D4A" stroke-width="5"/>
+  <text x="400" y="468" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="20" font-weight="700">Plots &amp; Land Preview Unavailable</text>
+</svg>
