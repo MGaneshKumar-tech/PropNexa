@@ -651,11 +651,11 @@ export function evaluateAndClassifyMatches(
       matchedReasons.push('Quiet residential surroundings')
     }
 
-    // Weighted Score (0-100)
+    // Weighted Score (0-100) matching DEFAULT_MCDM_WEIGHTS (30 / 30 / 15 / 15 / 10)
     const rawWeighted =
       0.30 * locScore +
-      0.28 * budgetScore +
-      0.17 * typeScore +
+      0.30 * budgetScore +
+      0.15 * typeScore +
       0.15 * bedroomsScore +
       0.10 * amenityScore +
       intentBonus

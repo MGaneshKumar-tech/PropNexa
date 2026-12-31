@@ -25,10 +25,13 @@ import {
   Sparkles,
   LogOut,
   Loader2,
-  Search,
   Layers,
   ChevronLeft,
   ChevronRight,
+  Bell,
+  Bookmark,
+  Pencil,
+  ExternalLink,
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
@@ -38,16 +41,20 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { PropertyCard } from '@/components/ui/PropertyCard'
 import type { PropertyCompareItem } from '@/components/ui/CompareModal'
 import { PropertyCardSkeleton } from '@/components/ui/Skeleton'
+import { SharePropertyControl } from '@/components/ui/SharePropertyControl'
+import { SmartSearchInput } from '@/components/ui/SmartSearchInput'
+import { useCompare } from '@/components/providers/CompareProvider'
 import { createClient } from '@/lib/supabase/client'
 import { isVideoUrl } from '@/lib/supabase/storage'
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
 import { usePortalSession } from '@/components/providers/PortalSessionProvider'
 import { getCategoryForSubCategory } from '@/lib/search/nlRequirementExtractor'
-
-const CompareModal = dynamic(
-  () => import('@/components/ui/CompareModal').then((m) => m.CompareModal),
-  { ssr: false }
-)
+import { getCategoryFallbackImage } from '@/lib/utils/propertyFallbackImage'
+import {
+  computeExplainableWsmMatch,
+  hasMeaningfulMatchPreferences,
+  normalizePreferencesFromQueryAndFilters,
+} from '@/lib/algorithms/explainableMatch'
 
 const FindIdealPropertyWizard = dynamic(
   () => import('@/components/ui/FindIdealPropertyWizard').then((m) => m.FindIdealPropertyWizard),
@@ -68,11 +75,21 @@ export interface CustomerRequirementItem {
   is_active: boolean
 }
 
-type CustomerTab = 'discover' | 'wizard' | 'recommendations' | 'requirements' | 'favorites' | 'offers' | 'visits' | 'inquiries'
+type CustomerTab =
+  | 'discover'
+  | 'wizard'
+  | 'recommendations'
+  | 'alerts'
+  | 'requirements'
+  | 'favorites'
+  | 'offers'
+  | 'visits'
+  | 'inquiries'
 const VALID_CUSTOMER_TABS: CustomerTab[] = [
   'discover',
   'wizard',
   'recommendations',
+  'alerts',
   'requirements',
   'favorites',
   'offers',
@@ -110,12 +127,49 @@ function CustomerDashboardContent() {
   const [discoverCategory, setDiscoverCategory] = useState('')
   const [discoverSubCategory, setDiscoverSubCategory] = useState('')
   const [discoverType, setDiscoverType] = useState('')
+  const [discoverCity, setDiscoverCity] = useState('')
+  const [discoverMaxBudget, setDiscoverMaxBudget] = useState('')
   const [discoverSort, setDiscoverSort] = useState('newest')
   const [isLoadingDiscover, setIsLoadingDiscover] = useState(true)
   const [discoverError, setDiscoverError] = useState<string | null>(null)
   const hasLoadedDiscoverRef = useRef(false)
-  const [compareItems, setCompareItems] = useState<PropertyCompareItem[]>([])
-  const [isCompareOpen, setIsCompareOpen] = useState(false)
+  const compareCtx = useCompare()
+  const compareItems = compareCtx?.compareItems ?? []
+  const toggleCompare = compareCtx?.toggleCompare ?? (() => {})
+  const openCompareModal = compareCtx?.openCompareModal ?? (() => {})
+  const setGlobalComparePrefs = compareCtx?.setActivePreferences ?? (() => {})
+
+  // Recently Viewed & Saved Search / Property Alerts State
+  const [recentlyViewed, setRecentlyViewed] = useState<Array<PropertyCompareItem & { viewed_at?: string }>>([])
+  const [isLoadingRecent, setIsLoadingRecent] = useState(false)
+  const [savedSearches, setSavedSearches] = useState<
+    Array<{
+      id: string
+      name: string
+      criteria: Record<string, unknown>
+      notify_on_match: boolean
+      created_at: string
+      updated_at?: string
+    }>
+  >([])
+  const [propertyAlerts, setPropertyAlerts] = useState<
+    Array<{
+      id: string
+      title: string
+      message: string
+      link: string | null
+      is_read: boolean
+      created_at: string
+    }>
+  >([])
+  const [isLoadingSavedSearches, setIsLoadingSavedSearches] = useState(false)
+  const [saveSearchName, setSaveSearchName] = useState('')
+  const [showSaveSearchPrompt, setShowSaveSearchPrompt] = useState(false)
+  const [isSavingSearch, setIsSavingSearch] = useState(false)
+  const [editingSavedSearchId, setEditingSavedSearchId] = useState<string | null>(null)
+  const [editingSearchName, setEditingSearchName] = useState('')
+  const [editingSearchCity, setEditingSearchCity] = useState('')
+  const [editingSearchMaxPrice, setEditingSearchMaxPrice] = useState('')
 
   // Sync URL query param <-> active tab for header links and browser back/forward
   useEffect(() => {
@@ -125,26 +179,6 @@ function CustomerDashboardContent() {
       setActiveTab('discover')
     }
   }, [tabQuery])
-
-  useEffect(() => {
-    try {
-      const savedCompare = localStorage.getItem('propnexa_compare_items')
-      if (savedCompare) {
-        const parsed = JSON.parse(savedCompare)
-        if (Array.isArray(parsed)) setCompareItems(parsed.slice(0, 4))
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('propnexa_compare_items', JSON.stringify(compareItems))
-    } catch {
-      // Ignore storage errors
-    }
-  }, [compareItems])
 
   const switchTab = (nextTab: CustomerTab) => {
     setActiveTab(nextTab)
@@ -234,6 +268,8 @@ function CustomerDashboardContent() {
         fetchFavorites(resolvedUserId),
         fetchOffers(),
         fetchVisits(),
+        fetchRecentlyViewed(),
+        fetchSavedSearches(),
       ])
 
       if (inquiriesRes.data) setInquiriesList(inquiriesRes.data)
@@ -270,9 +306,24 @@ function CustomerDashboardContent() {
       if (discoverCategory) params.set('category', discoverCategory)
       if (discoverSubCategory) params.set('sub_category', discoverSubCategory)
       if (discoverType) params.set('listing_type', discoverType)
+      if (discoverCity.trim()) params.set('city', discoverCity.trim())
+      if (discoverMaxBudget.trim()) {
+        const maxVal = Number(discoverMaxBudget)
+        if (!Number.isNaN(maxVal) && maxVal > 0) params.set('max_price', String(maxVal))
+      }
       params.set('sort_by', discoverSort)
       params.set('page', String(discoverPage))
       params.set('limit', String(discoverLimit))
+
+      const normalizedPrefs = normalizePreferencesFromQueryAndFilters({
+        q: discoverSearch.trim() || undefined,
+        category: discoverCategory || undefined,
+        sub_category: discoverSubCategory || undefined,
+        listing_type: discoverType || undefined,
+        city: discoverCity.trim() || undefined,
+        max_price: discoverMaxBudget ? Number(discoverMaxBudget) || undefined : undefined,
+      })
+      setGlobalComparePrefs(hasMeaningfulMatchPreferences(normalizedPrefs) ? normalizedPrefs : null)
 
       const res = await fetch(`/api/properties?${params.toString()}`)
       if (!res.ok) {
@@ -291,8 +342,11 @@ function CustomerDashboardContent() {
         area_sqft: typeof p.area_sqft === 'number' && p.area_sqft > 0 ? p.area_sqft : null,
         bedrooms: typeof p.bedrooms === 'number' && p.bedrooms > 0 ? p.bedrooms : null,
         bathrooms: typeof p.bathrooms === 'number' && p.bathrooms > 0 ? p.bathrooms : null,
+        furnishing: p.furnishing || null,
+        parking: p.parking || null,
         city: p.city,
         locality: p.locality || '',
+        state: p.state || '',
         amenities: Array.isArray(p.amenities) ? p.amenities : [],
         verification_stage: p.verification_stage,
         image_url: p.image_url || '',
@@ -319,7 +373,201 @@ function CustomerDashboardContent() {
     }, 200)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [discoverSearch, discoverCategory, discoverSubCategory, discoverType, discoverSort, discoverPage, discoverLimit])
+  }, [discoverSearch, discoverCategory, discoverSubCategory, discoverType, discoverCity, discoverMaxBudget, discoverSort, discoverPage, discoverLimit])
+
+  const fetchRecentlyViewed = async () => {
+    setIsLoadingRecent(true)
+    try {
+      const res = await fetch('/api/recently-viewed')
+      if (res.ok) {
+        const data = await res.json()
+        setRecentlyViewed(Array.isArray(data.items) ? data.items : [])
+      }
+    } catch {
+      // Ignore transient history read error
+    } finally {
+      setIsLoadingRecent(false)
+    }
+  }
+
+  const handleRemoveRecentView = async (propertyId: string) => {
+    const prev = recentlyViewed
+    setRecentlyViewed((list) => list.filter((item) => item.id !== propertyId))
+    try {
+      const res = await fetch(`/api/recently-viewed?property_id=${encodeURIComponent(propertyId)}`, {
+        method: 'DELETE',
+      })
+      if (!res.ok) setRecentlyViewed(prev)
+    } catch {
+      setRecentlyViewed(prev)
+    }
+  }
+
+  const handleClearRecentViews = async () => {
+    const prev = recentlyViewed
+    setRecentlyViewed([])
+    try {
+      const res = await fetch('/api/recently-viewed?all=true', { method: 'DELETE' })
+      if (!res.ok) {
+        setRecentlyViewed(prev)
+      } else {
+        setActionFeedback({ type: 'success', message: 'Recently viewed history cleared.' })
+      }
+    } catch {
+      setRecentlyViewed(prev)
+    }
+  }
+
+  const fetchSavedSearches = async () => {
+    setIsLoadingSavedSearches(true)
+    try {
+      const res = await fetch('/api/saved-searches')
+      if (res.ok) {
+        const data = await res.json()
+        setSavedSearches(Array.isArray(data.savedSearches) ? data.savedSearches : [])
+        setPropertyAlerts(Array.isArray(data.alerts) ? data.alerts : [])
+      }
+    } catch {
+      // Ignore transient load error
+    } finally {
+      setIsLoadingSavedSearches(false)
+    }
+  }
+
+  const handleSaveDiscoverSearch = async () => {
+    const trimmedCity = discoverCity.trim()
+    const maxVal = discoverMaxBudget ? Number(discoverMaxBudget) : undefined
+    const autoNameParts = [
+      discoverSubCategory || (discoverCategory ? discoverCategory.toUpperCase() : ''),
+      discoverType ? `for ${discoverType}` : '',
+      trimmedCity ? `in ${trimmedCity}` : '',
+      maxVal && !Number.isNaN(maxVal) ? `under ₹${maxVal.toLocaleString('en-IN')}` : '',
+    ].filter(Boolean)
+    const finalName =
+      saveSearchName.trim() ||
+      (autoNameParts.length > 0 ? autoNameParts.join(' ') : discoverSearch.trim() || 'My Custom Search')
+
+    setIsSavingSearch(true)
+    try {
+      const res = await fetch('/api/saved-searches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: finalName,
+          notify_on_match: true,
+          criteria: {
+            q: discoverSearch.trim() || undefined,
+            category: discoverCategory || undefined,
+            sub_category: discoverSubCategory || undefined,
+            listing_type: discoverType || undefined,
+            city: trimmedCity || undefined,
+            max_price: maxVal && !Number.isNaN(maxVal) ? maxVal : undefined,
+          },
+        }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setShowSaveSearchPrompt(false)
+        setSaveSearchName('')
+        setActionFeedback({
+          type: 'success',
+          message: `Saved search "${finalName}"! You will receive in-app alerts when matching properties are published.`,
+        })
+        fetchSavedSearches()
+      } else {
+        setActionFeedback({ type: 'error', message: data.error || 'Could not save search.' })
+      }
+    } catch {
+      setActionFeedback({ type: 'error', message: 'Network error while saving search.' })
+    } finally {
+      setIsSavingSearch(false)
+    }
+  }
+
+  const handleToggleSavedSearchNotify = async (item: {
+    id: string
+    notify_on_match: boolean
+  }) => {
+    try {
+      const res = await fetch('/api/saved-searches', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: item.id, notify_on_match: !item.notify_on_match }),
+      })
+      if (res.ok) {
+        fetchSavedSearches()
+      }
+    } catch {
+      setActionFeedback({ type: 'error', message: 'Unable to update alert preference.' })
+    }
+  }
+
+  const handleSaveEditedSearch = async (item: {
+    id: string
+    criteria: Record<string, unknown>
+  }) => {
+    try {
+      const parsedMax = editingSearchMaxPrice ? Number(editingSearchMaxPrice) : undefined
+      const updatedCriteria: Record<string, unknown> = {
+        ...item.criteria,
+        city: editingSearchCity.trim() || undefined,
+        max_price: parsedMax && !Number.isNaN(parsedMax) && parsedMax > 0 ? parsedMax : undefined,
+      }
+      const res = await fetch('/api/saved-searches', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: item.id,
+          name: editingSearchName.trim() || 'Saved Search',
+          criteria: updatedCriteria,
+        }),
+      })
+      if (res.ok) {
+        setEditingSavedSearchId(null)
+        setActionFeedback({ type: 'success', message: 'Saved search updated.' })
+        fetchSavedSearches()
+      } else {
+        const err = await res.json().catch(() => ({}))
+        setActionFeedback({ type: 'error', message: err.error || 'Unable to update saved search.' })
+      }
+    } catch {
+      setActionFeedback({ type: 'error', message: 'Network error updating saved search.' })
+    }
+  }
+
+  const handleDeleteSavedSearch = async (id: string) => {
+    const prev = savedSearches
+    setSavedSearches((list) => list.filter((s) => s.id !== id))
+    try {
+      const res = await fetch(`/api/saved-searches?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      })
+      if (!res.ok) {
+        setSavedSearches(prev)
+        setActionFeedback({ type: 'error', message: 'Failed to delete saved search.' })
+      } else {
+        setActionFeedback({ type: 'success', message: 'Saved search deleted.' })
+      }
+    } catch {
+      setSavedSearches(prev)
+      setActionFeedback({ type: 'error', message: 'Network error deleting saved search.' })
+    }
+  }
+
+  const handleMarkAlertRead = async (alertId: string) => {
+    if (!currentUserId) return
+    setPropertyAlerts((list) => list.map((a) => (a.id === alertId ? { ...a, is_read: true } : a)))
+    try {
+      const supabase = createClient()
+      await supabase
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('id', alertId)
+        .eq('user_id', currentUserId)
+    } catch {
+      // Non-critical UI update
+    }
+  }
 
   const handleToggleDiscoverFavorite = async (propertyId: string) => {
     if (!currentUserId) return
@@ -340,15 +588,6 @@ function CustomerDashboardContent() {
         fetchFavorites(currentUserId)
       }
     }
-  }
-
-  const toggleCompare = (item: PropertyCompareItem) => {
-    setCompareItems((prev) => {
-      const exists = prev.some((p) => p.id === item.id)
-      if (exists) return prev.filter((p) => p.id !== item.id)
-      if (prev.length >= 4) return prev
-      return [...prev, item]
-    })
   }
 
   const fetchRequirements = async () => {
@@ -742,6 +981,23 @@ function CustomerDashboardContent() {
           </button>
 
           <button
+            onClick={() => switchTab('alerts')}
+            className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'alerts'
+                ? 'border-[#10B981] text-[#0F2D4A]'
+                : 'border-transparent text-gray-400 hover:text-gray-700'
+            }`}
+          >
+            <Bell className="w-4 h-4 text-[#10B981]" /> Saved Searches &amp; Alerts (
+            {savedSearches.length})
+            {propertyAlerts.some((a) => !a.is_read) && (
+              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[#10B981] text-white">
+                {propertyAlerts.filter((a) => !a.is_read).length}
+              </span>
+            )}
+          </button>
+
+          <button
             onClick={() => switchTab('requirements')}
             className={`pb-3 px-2 border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'requirements'
@@ -802,17 +1058,27 @@ function CustomerDashboardContent() {
           <div className="space-y-6">
             <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
-                <div className="sm:col-span-2 lg:col-span-2 relative">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    placeholder="e.g. Madurai land, Chennai house, villa, Anna Nagar..."
+                <div className="sm:col-span-2 lg:col-span-2">
+                  <SmartSearchInput
                     value={discoverSearch}
-                    onChange={(e) => {
-                      setDiscoverSearch(e.target.value)
+                    onChange={(val) => {
+                      setDiscoverSearch(val)
                       setDiscoverPage(1)
                     }}
-                    className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
+                    onSelectSuggestion={(s) => {
+                      if (s.params.category) setDiscoverCategory(s.params.category)
+                      if (s.params.sub_category) setDiscoverSubCategory(s.params.sub_category)
+                      if (s.params.listing_type) setDiscoverType(s.params.listing_type)
+                      if (s.params.city) setDiscoverCity(s.params.city)
+                      if (s.params.q && !s.params.sub_category && !s.params.city) {
+                        setDiscoverSearch(s.params.q)
+                      } else {
+                        setDiscoverSearch('')
+                      }
+                      setDiscoverPage(1)
+                    }}
+                    placeholder="e.g. Madurai land, Chennai house, villa, Anna Nagar..."
+                    inputClassName="py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
                   />
                 </div>
                 <select
@@ -882,6 +1148,30 @@ function CustomerDashboardContent() {
                 </select>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <input
+                  type="text"
+                  placeholder="Filter by city (e.g. Madurai, Chennai, Ooty)..."
+                  value={discoverCity}
+                  onChange={(e) => {
+                    setDiscoverCity(e.target.value)
+                    setDiscoverPage(1)
+                  }}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="Max budget in ₹ (e.g. 2000000)..."
+                  value={discoverMaxBudget}
+                  onChange={(e) => {
+                    setDiscoverMaxBudget(e.target.value)
+                    setDiscoverPage(1)
+                  }}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
+                />
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-xs text-gray-500 font-semibold">
                 <div className="flex flex-wrap items-center gap-2">
                   <span>
@@ -889,21 +1179,37 @@ function CustomerDashboardContent() {
                       ? 'Loading published properties...'
                       : `Showing ${discoverListings.length} of ${discoverTotalCount} published properties`}
                   </span>
-                  {(discoverSearch || discoverCategory || discoverSubCategory || discoverType) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDiscoverSearch('')
-                        setDiscoverCategory('')
-                        setDiscoverSubCategory('')
-                        setDiscoverType('')
-                        setDiscoverSort('newest')
-                        setDiscoverPage(1)
-                      }}
-                      className="text-[#10B981] hover:underline font-bold cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <X className="w-3.5 h-3.5" /> Clear Filters
-                    </button>
+                  {(discoverSearch ||
+                    discoverCategory ||
+                    discoverSubCategory ||
+                    discoverType ||
+                    discoverCity ||
+                    discoverMaxBudget) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDiscoverSearch('')
+                          setDiscoverCategory('')
+                          setDiscoverSubCategory('')
+                          setDiscoverType('')
+                          setDiscoverCity('')
+                          setDiscoverMaxBudget('')
+                          setDiscoverSort('newest')
+                          setDiscoverPage(1)
+                        }}
+                        className="text-[#10B981] hover:underline font-bold cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <X className="w-3.5 h-3.5" /> Clear Filters
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowSaveSearchPrompt((v) => !v)}
+                        className="text-[#0F2D4A] hover:text-[#10B981] font-bold cursor-pointer inline-flex items-center gap-1 ml-2"
+                      >
+                        <Bookmark className="w-3.5 h-3.5 text-[#10B981]" /> Save Search &amp; Get Alerts
+                      </button>
+                    </>
                   )}
                 </div>
                 <div className="flex items-center gap-3">
@@ -911,7 +1217,7 @@ function CustomerDashboardContent() {
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => setIsCompareOpen(true)}
+                      onClick={openCompareModal}
                       className="font-bold gap-1.5"
                     >
                       <Layers className="w-3.5 h-3.5" /> Compare ({compareItems.length}/4)
@@ -931,7 +1237,89 @@ function CustomerDashboardContent() {
                   </select>
                 </div>
               </div>
+
+              {showSaveSearchPrompt && (
+                <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Name this saved search (optional)..."
+                    value={saveSearchName}
+                    onChange={(e) => setSaveSearchName(e.target.value)}
+                    className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-gray-200 rounded-xl"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    disabled={isSavingSearch}
+                    onClick={handleSaveDiscoverSearch}
+                    className="font-bold text-xs"
+                  >
+                    {isSavingSearch ? 'Saving...' : 'Confirm & Enable Alerts'}
+                  </Button>
+                </div>
+              )}
             </div>
+
+            {!isLoadingRecent && recentlyViewed.length > 0 && (
+              <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-[#10B981]" />
+                    <h2 className="text-sm font-black text-[#0F2D4A]">Recently Viewed Properties</h2>
+                    <span className="text-[11px] text-gray-500 font-semibold">
+                      ({recentlyViewed.length})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClearRecentViews}
+                    className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Clear History
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {recentlyViewed.slice(0, 4).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center gap-3 p-2.5 rounded-xl border border-gray-100 bg-slate-50/70 hover:border-[#10B981]/40 transition-colors"
+                    >
+                      <Link href={`/property/${item.id}`} className="w-14 h-14 rounded-lg overflow-hidden shrink-0 bg-gray-100">
+                        <img
+                          src={item.image_url || getCategoryFallbackImage(item.category, item.sub_category)}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </Link>
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/property/${item.id}`}
+                          className="text-xs font-bold text-[#0F2D4A] hover:text-[#10B981] line-clamp-1 block"
+                        >
+                          {item.title}
+                        </Link>
+                        <div className="text-[11px] text-gray-500 truncate">
+                          {item.city} • {item.listing_type}
+                        </div>
+                        <div className="text-xs font-black text-[#0F2D4A]">
+                          ₹{Number(item.price).toLocaleString('en-IN')}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRecentView(item.id)}
+                        title="Remove from recently viewed"
+                        aria-label={`Remove ${item.title} from recently viewed`}
+                        className="p-1 text-gray-400 hover:text-rose-600 cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {discoverError && (
               <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs font-bold text-rose-800 flex items-center justify-between">
@@ -954,6 +1342,34 @@ function CustomerDashboardContent() {
                   {discoverListings.map((prop, idx) => {
                     const isFav = favorites.some((f) => f.propertyId === prop.id)
                     const isCompared = compareItems.some((c) => c.id === prop.id)
+                    const normalizedPrefs = normalizePreferencesFromQueryAndFilters({
+                      q: discoverSearch.trim() || undefined,
+                      category: discoverCategory || undefined,
+                      sub_category: discoverSubCategory || undefined,
+                      listing_type: discoverType || undefined,
+                      city: discoverCity.trim() || undefined,
+                      max_price: discoverMaxBudget ? Number(discoverMaxBudget) || undefined : undefined,
+                    })
+                    const showMatchBadge = hasMeaningfulMatchPreferences(normalizedPrefs)
+                    const matchEval = showMatchBadge
+                      ? computeExplainableWsmMatch(
+                          {
+                            id: prop.id,
+                            title: prop.title,
+                            status: 'published',
+                            listing_type: (prop.listing_type || 'sale') as 'sale' | 'rent' | 'lease',
+                            category: (prop.category || 'residential') as 'residential' | 'commercial' | 'land' | 'other',
+                            sub_category: prop.sub_category,
+                            city: prop.city,
+                            locality: prop.locality || '',
+                            price: prop.price,
+                            bedrooms: prop.bedrooms ?? 0,
+                            amenities: prop.amenities || [],
+                          },
+                          normalizedPrefs
+                        )
+                      : null
+
                     return (
                       <PropertyCard
                         key={prop.id}
@@ -961,6 +1377,8 @@ function CustomerDashboardContent() {
                         isCompared={isCompared}
                         onToggleCompare={toggleCompare}
                         onToggleFavorite={handleToggleDiscoverFavorite}
+                        matchScore={matchEval?.hasMeaningfulPreferences ? matchEval.score : null}
+                        matchSummary={matchEval?.hasMeaningfulPreferences ? matchEval.explanation : undefined}
                         priority={idx < 3}
                       />
                     )
@@ -998,7 +1416,12 @@ function CustomerDashboardContent() {
                   No {discoverSubCategory || discoverCategory || 'matching'} properties are currently available.
                 </p>
                 <p>No published listings satisfy all active filters. Adjust or clear your search criteria to view available listings.</p>
-                {(discoverSearch || discoverCategory || discoverSubCategory || discoverType) && (
+                {(discoverSearch ||
+                  discoverCategory ||
+                  discoverSubCategory ||
+                  discoverType ||
+                  discoverCity ||
+                  discoverMaxBudget) && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -1007,6 +1430,8 @@ function CustomerDashboardContent() {
                       setDiscoverCategory('')
                       setDiscoverSubCategory('')
                       setDiscoverType('')
+                      setDiscoverCity('')
+                      setDiscoverMaxBudget('')
                       setDiscoverSort('newest')
                       setDiscoverPage(1)
                     }}
@@ -1072,53 +1497,127 @@ function CustomerDashboardContent() {
                   </div>
                 ) : recommendations.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {recommendations.map((rec: any) => (
-                      <Card key={rec.property.id} className="border-gray-200 shadow-xs flex flex-col justify-between overflow-hidden">
-                        <div className="p-4 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <Badge variant="mint" className="font-extrabold text-xs">
-                              {rec.score}% Match
-                            </Badge>
-                            <span className="text-[11px] font-semibold text-gray-500 uppercase">
-                              {rec.property.listing_type}
-                            </span>
+                    {recommendations.map((rec: any) => {
+                      const prop = rec.property
+                      const cs = rec.criteriaScores || {}
+                      const pts = {
+                        location: Math.round(((cs.location || 0) / 100) * 30),
+                        budget: Math.round(((cs.budget || 0) / 100) * 30),
+                        propertyType: Math.round(((cs.propertyType || 0) / 100) * 15),
+                        bedrooms: Math.round(((cs.bedrooms || 0) / 100) * 15),
+                        amenities: Math.round(((cs.amenities || 0) / 100) * 10),
+                      }
+                      const isCompared = compareItems.some((c) => c.id === prop.id)
+
+                      return (
+                        <Card key={prop.id} className="border-gray-200 shadow-xs flex flex-col justify-between overflow-hidden">
+                          <div className="p-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                              <Badge variant="mint" className="font-extrabold text-xs">
+                                {rec.score}% Match
+                              </Badge>
+                              <span className="text-[11px] font-semibold text-gray-500 uppercase">
+                                {prop.listing_type}
+                              </span>
+                            </div>
+
+                            <h3 className="font-bold text-[#0F2D4A] text-sm line-clamp-1">
+                              {prop.title}
+                            </h3>
+
+                            <div className="text-lg font-black text-[#0F2D4A]">
+                              ₹{Number(prop.price).toLocaleString('en-IN')}
+                            </div>
+
+                            <div className="text-xs text-gray-500">
+                              {[
+                                prop.city,
+                                prop.locality || null,
+                                prop.bedrooms && prop.bedrooms > 0 ? `${prop.bedrooms} BHK` : null,
+                                prop.area_sqft && prop.area_sqft > 0 ? `${prop.area_sqft} sq.ft` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' • ')}
+                            </div>
+
+                            <div className="bg-slate-50 border border-gray-100 rounded-xl p-2.5 space-y-1 text-[11px]">
+                              <div className="flex justify-between">
+                                <span className="text-gray-600">Location (30%)</span>
+                                <span className="font-bold text-[#0F2D4A]">{pts.location}/30</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-600">Budget (30%)</span>
+                                <span className="font-bold text-[#0F2D4A]">{pts.budget}/30</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-600">Property Type (15%)</span>
+                                <span className="font-bold text-[#0F2D4A]">{pts.propertyType}/15</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-600">Bedrooms (15%)</span>
+                                <span className="font-bold text-[#0F2D4A]">{pts.bedrooms}/15</span>
+                              </div>
+                              <div className="flex justify-between">
+                                <span className="text-gray-600">Amenities (10%)</span>
+                                <span className="font-bold text-[#0F2D4A]">{pts.amenities}/10</span>
+                              </div>
+                            </div>
+
+                            <p className="text-[11px] text-[#10B981] font-semibold italic border-t pt-2 border-gray-100">
+                              &ldquo;{rec.explanation}&rdquo;
+                            </p>
                           </div>
 
-                          <h3 className="font-bold text-[#0F2D4A] text-sm line-clamp-1">
-                            {rec.property.title}
-                          </h3>
-
-                          <div className="text-lg font-black text-[#0F2D4A]">
-                            ₹{Number(rec.property.price).toLocaleString('en-IN')}
+                          <div className="p-3 bg-slate-50 border-t border-gray-100 flex items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  toggleCompare({
+                                    id: prop.id,
+                                    title: prop.title,
+                                    category: prop.category,
+                                    sub_category: prop.sub_category,
+                                    listing_type: prop.listing_type,
+                                    price: Number(prop.price),
+                                    area_sqft: prop.area_sqft || null,
+                                    bedrooms: prop.bedrooms || null,
+                                    bathrooms: prop.bathrooms || null,
+                                    city: prop.city,
+                                    locality: prop.locality || '',
+                                    amenities: prop.amenities || [],
+                                    verification_stage: prop.verification_stage,
+                                    image_url: prop.image_url || '',
+                                  })
+                                }
+                                className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                  isCompared
+                                    ? 'bg-[#0F2D4A] text-white border-[#0F2D4A]'
+                                    : 'bg-white text-gray-700 border-gray-200 hover:border-[#0F2D4A]'
+                                }`}
+                              >
+                                {isCompared ? 'Compared' : '+ Compare'}
+                              </button>
+                              <SharePropertyControl
+                                id={prop.id}
+                                title={prop.title}
+                                price={Number(prop.price)}
+                                listingType={prop.listing_type}
+                                city={prop.city}
+                                locality={prop.locality}
+                                compact
+                              />
+                            </div>
+                            <Link
+                              href={`/property/${prop.id}`}
+                              className={buttonVariants({ variant: 'outline', size: 'sm', className: 'font-bold' })}
+                            >
+                              View Details
+                            </Link>
                           </div>
-
-                          <div className="text-xs text-gray-500">
-                            {[
-                              rec.property.city,
-                              rec.property.locality || null,
-                              rec.property.bedrooms && rec.property.bedrooms > 0 ? `${rec.property.bedrooms} BHK` : null,
-                              rec.property.area_sqft && rec.property.area_sqft > 0 ? `${rec.property.area_sqft} sq.ft` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' • ')}
-                          </div>
-
-                          <p className="text-[11px] text-[#10B981] font-semibold italic border-t pt-2 border-gray-100">
-                            &ldquo;{rec.explanation}&rdquo;
-                          </p>
-                        </div>
-
-                        <div className="p-3 bg-slate-50 border-t border-gray-100 flex items-center justify-between text-xs">
-                          <span className="text-gray-500">Score Breakdown:</span>
-                          <Link
-                            href={`/property/${rec.property.id}`}
-                            className={buttonVariants({ variant: 'outline', size: 'sm', className: 'font-bold' })}
-                          >
-                            View Details
-                          </Link>
-                        </div>
-                      </Card>
-                    ))}
+                        </Card>
+                      )
+                    })}
                   </div>
                 ) : requirements.length === 0 ? (
                   <div className="p-12 text-center text-xs text-gray-500 bg-slate-50 rounded-2xl border border-dashed space-y-3">
@@ -1176,6 +1675,293 @@ function CustomerDashboardContent() {
                         Create or Adjust Preferences
                       </Button>
                     </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* TAB: SAVED SEARCHES & PROPERTY ALERTS */}
+        {activeTab === 'alerts' && (
+          <div className="space-y-6">
+            <Card>
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <CardTitle className="text-base text-[#0F2D4A] flex items-center gap-2">
+                    <Bell className="w-5 h-5 text-[#10B981]" /> Property Alerts
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    In-app notifications triggered automatically when new matching listings or price updates are published
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={fetchSavedSearches}
+                  className="text-xs font-bold"
+                >
+                  Refresh Alerts
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {isLoadingSavedSearches ? (
+                  <div className="p-8 text-center text-xs text-gray-500">Loading alerts...</div>
+                ) : propertyAlerts.length > 0 ? (
+                  <div className="space-y-3">
+                    {propertyAlerts.map((alert) => (
+                      <div
+                        key={alert.id}
+                        className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          alert.is_read
+                            ? 'bg-white border-gray-200'
+                            : 'bg-emerald-50/50 border-[#10B981]/40'
+                        }`}
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            {!alert.is_read && (
+                              <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" />
+                            )}
+                            <span className="font-bold text-sm text-[#0F2D4A]">{alert.title}</span>
+                          </div>
+                          <p className="text-xs text-gray-600">{alert.message}</p>
+                          <div className="text-[11px] text-gray-400">
+                            {new Date(alert.created_at).toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {!alert.is_read && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleMarkAlertRead(alert.id)}
+                              className="text-xs font-bold"
+                            >
+                              Mark Read
+                            </Button>
+                          )}
+                          {alert.link && (
+                            <Link
+                              href={alert.link}
+                              onClick={() => {
+                                if (!alert.is_read) handleMarkAlertRead(alert.id)
+                              }}
+                              className={buttonVariants({
+                                variant: 'primary',
+                                size: 'sm',
+                                className: 'text-xs font-bold gap-1',
+                              })}
+                            >
+                              View Property <ExternalLink className="w-3.5 h-3.5" />
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-8 text-center text-xs text-gray-500 bg-slate-50 rounded-xl border border-dashed">
+                    No property alerts yet. Save a search in Discover Properties or Explore to receive instant alerts when matching properties are published.
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <CardTitle className="text-base text-[#0F2D4A] flex items-center gap-2">
+                    <Bookmark className="w-5 h-5 text-[#10B981]" /> Saved Searches ({savedSearches.length})
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Manage your saved discovery filters, toggle alert delivery, or re-run any search
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => switchTab('discover')}
+                  className="text-xs font-bold"
+                >
+                  Create New in Discover
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {savedSearches.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {savedSearches.map((item) => {
+                      const c = (item.criteria || {}) as Record<string, any>
+                      const isEditing = editingSavedSearchId === item.id
+                      const exploreParams = new URLSearchParams()
+                      if (c.q) exploreParams.set('q', String(c.q))
+                      if (c.category) exploreParams.set('category', String(c.category))
+                      if (c.sub_category) exploreParams.set('sub_category', String(c.sub_category))
+                      if (c.listing_type) exploreParams.set('listing_type', String(c.listing_type))
+                      if (c.city) exploreParams.set('city', String(c.city))
+                      if (c.max_price) exploreParams.set('max_price', String(c.max_price))
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="p-4 rounded-xl border border-gray-200 bg-white space-y-3 flex flex-col justify-between"
+                        >
+                          {isEditing ? (
+                            <div className="space-y-2.5 text-xs">
+                              <input
+                                type="text"
+                                value={editingSearchName}
+                                onChange={(e) => setEditingSearchName(e.target.value)}
+                                placeholder="Search name"
+                                className="w-full px-3 py-2 border border-gray-200 rounded-lg font-semibold"
+                              />
+                              <div className="grid grid-cols-2 gap-2">
+                                <input
+                                  type="text"
+                                  value={editingSearchCity}
+                                  onChange={(e) => setEditingSearchCity(e.target.value)}
+                                  placeholder="City (e.g. Madurai)"
+                                  className="px-3 py-2 border border-gray-200 rounded-lg"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={editingSearchMaxPrice}
+                                  onChange={(e) => setEditingSearchMaxPrice(e.target.value)}
+                                  placeholder="Max budget (₹)"
+                                  className="px-3 py-2 border border-gray-200 rounded-lg"
+                                />
+                              </div>
+                              <div className="flex justify-end gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setEditingSavedSearchId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="primary"
+                                  onClick={() => handleSaveEditedSearch(item)}
+                                >
+                                  Save Changes
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="space-y-2">
+                                <div className="flex items-start justify-between gap-2">
+                                  <h3 className="font-bold text-sm text-[#0F2D4A]">{item.name}</h3>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleSavedSearchNotify(item)}
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer border ${
+                                      item.notify_on_match
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-gray-100 text-gray-500 border-gray-200'
+                                    }`}
+                                  >
+                                    {item.notify_on_match ? 'Alerts On' : 'Alerts Paused'}
+                                  </button>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                                  {c.sub_category && (
+                                    <Badge variant="neutral">{String(c.sub_category)}</Badge>
+                                  )}
+                                  {!c.sub_category && c.category && (
+                                    <Badge variant="neutral">{String(c.category)}</Badge>
+                                  )}
+                                  {c.listing_type && (
+                                    <Badge variant="mint">{String(c.listing_type).toUpperCase()}</Badge>
+                                  )}
+                                  {c.city && <Badge variant="neutral">{String(c.city)}</Badge>}
+                                  {c.max_price && (
+                                    <Badge variant="neutral">
+                                      Max ₹{Number(c.max_price).toLocaleString('en-IN')}
+                                    </Badge>
+                                  )}
+                                  {c.q && <Badge variant="neutral">&ldquo;{String(c.q)}&rdquo;</Badge>}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-xs">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDiscoverSearch(c.q ? String(c.q) : '')
+                                      setDiscoverCategory(c.category ? String(c.category) : '')
+                                      setDiscoverSubCategory(c.sub_category ? String(c.sub_category) : '')
+                                      setDiscoverType(c.listing_type ? String(c.listing_type) : '')
+                                      setDiscoverCity(c.city ? String(c.city) : '')
+                                      setDiscoverMaxBudget(c.max_price ? String(c.max_price) : '')
+                                      setDiscoverPage(1)
+                                      switchTab('discover')
+                                    }}
+                                    className="text-[#10B981] hover:underline font-bold cursor-pointer"
+                                  >
+                                    Apply in Discover
+                                  </button>
+                                  <Link
+                                    href={`/explore?${exploreParams.toString()}`}
+                                    className="text-[#0F2D4A] hover:underline font-bold"
+                                  >
+                                    Open in Explore
+                                  </Link>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingSavedSearchId(item.id)
+                                      setEditingSearchName(item.name)
+                                      setEditingSearchCity(c.city ? String(c.city) : '')
+                                      setEditingSearchMaxPrice(c.max_price ? String(c.max_price) : '')
+                                    }}
+                                    title="Edit saved search"
+                                    className="p-1.5 rounded-lg border border-gray-200 text-gray-500 hover:text-[#0F2D4A] cursor-pointer"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (window.confirm(`Delete saved search "${item.name}"?`)) {
+                                        handleDeleteSavedSearch(item.id)
+                                      }
+                                    }}
+                                    title="Delete saved search"
+                                    className="p-1.5 rounded-lg border border-gray-200 text-gray-500 hover:text-rose-600 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="p-8 text-center text-xs text-gray-500 bg-slate-50 rounded-xl border border-dashed space-y-2">
+                    <p>You have not saved any property searches yet.</p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      onClick={() => switchTab('discover')}
+                      className="font-bold"
+                    >
+                      Search &amp; Save Criteria
+                    </Button>
                   </div>
                 )}
               </CardContent>
@@ -1639,15 +2425,6 @@ function CustomerDashboardContent() {
         )}
 
       </main>
-
-      {isCompareOpen && (
-        <CompareModal
-          isOpen={isCompareOpen}
-          onClose={() => setIsCompareOpen(false)}
-          properties={compareItems}
-          onRemove={(id) => setCompareItems((prev) => prev.filter((p) => p.id !== id))}
-        />
-      )}
 
       <Footer />
     </div>

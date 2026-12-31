@@ -4,6 +4,7 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { requireAuth } from '@/lib/security/authGuard.ts'
 import { fetchAdminProfilesList } from '@/lib/security/profileAccess.ts'
 import { invalidatePublishedPropertiesCache } from '@/lib/search/propertySearchService.ts'
+import { dispatchSavedSearchAlertsForProperty } from '@/lib/alerts/savedSearchAlerts.ts'
 
 export async function GET() {
   try {
@@ -97,7 +98,7 @@ export async function PATCH(request: NextRequest) {
     const supabase = await createClient()
     const { data: prop, error: propErr } = await supabase
       .from('properties')
-      .select('id, owner_id, title')
+      .select('id, owner_id, title, category, sub_category, listing_type, price, city, state, locality, bedrooms, amenities, status')
       .eq('id', property_id)
       .single()
 
@@ -175,6 +176,13 @@ export async function PATCH(request: NextRequest) {
 
     invalidatePublishedPropertiesCache()
     revalidateTag('published-properties', 'max')
+
+    if (action === 'approve' && nextStatus === 'published' && prop.status !== 'published') {
+      await dispatchSavedSearchAlertsForProperty(
+        { ...(prop as any), status: 'published' },
+        'new_match'
+      ).catch(() => {})
+    }
 
     return NextResponse.json({
       success: true,

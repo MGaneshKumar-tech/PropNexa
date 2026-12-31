@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
 import { INTERNAL_AUTH_HEADER, signInternalAuthContext } from '@/lib/security/internalAuthToken.ts'
+import { isSupabaseConnectionError } from '@/lib/utils/supabaseError.ts'
 
 export async function updateSession(request: NextRequest) {
   // Always strip untrusted incoming internal auth header first
@@ -79,21 +80,48 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  let user: { id: string; email?: string } | null = null
+  let authError: unknown = null
+
+  try {
+    const authResult = await supabase.auth.getUser()
+    user = authResult.data?.user ?? null
+    authError = authResult.error ?? null
+  } catch (err) {
+    authError = err
+  }
+
+  const clearAuthCookiesOnResponse = (res: NextResponse) => {
+    for (const c of request.cookies.getAll()) {
+      if (c.name.startsWith('sb-')) {
+        res.cookies.delete(c.name)
+      }
+    }
+    return res
+  }
 
   if (!user && isProtectedRoute) {
+    const unreachable = isSupabaseConnectionError(authError)
+    const errMsg =
+      authError && typeof authError === 'object' && 'message' in authError
+        ? String((authError as { message?: string }).message || '')
+        : ''
+    const isBrokenRefreshToken = /refresh_token_not_found|invalid refresh token|jwt expired/i.test(errMsg)
+
     if (pathname.startsWith('/admin')) {
       url.pathname = '/admin/login'
       url.searchParams.set('redirect', pathname)
-      return NextResponse.redirect(url)
+      if (unreachable) url.searchParams.set('error', 'service_unavailable')
+      const redirectRes = NextResponse.redirect(url)
+      return isBrokenRefreshToken ? clearAuthCookiesOnResponse(redirectRes) : redirectRes
     }
     url.pathname = '/login'
     url.searchParams.set('redirect', pathname)
     if (pathname.startsWith('/owner')) url.searchParams.set('portal', 'owner')
     else if (pathname.startsWith('/customer')) url.searchParams.set('portal', 'customer')
-    return NextResponse.redirect(url)
+    if (unreachable) url.searchParams.set('error', 'service_unavailable')
+    const redirectRes = NextResponse.redirect(url)
+    return isBrokenRefreshToken ? clearAuthCookiesOnResponse(redirectRes) : redirectRes
   }
 
   // Authoritative DB role enforcement on protected routes

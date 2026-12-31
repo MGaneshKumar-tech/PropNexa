@@ -16,6 +16,8 @@ import {
   ChevronRight,
   Plus,
   X,
+  Bell,
+  BookmarkPlus,
 } from 'lucide-react'
 import { getCategoryForSubCategory } from '@/lib/search/nlRequirementExtractor'
 import { Header } from '@/components/layout/Header'
@@ -27,12 +29,11 @@ import type { PropertyCompareItem } from '@/components/ui/CompareModal'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PropertyCardSkeleton } from '@/components/ui/Skeleton'
 import { ScrollReveal } from '@/components/ui/ScrollReveal'
+import { SmartSearchInput } from '@/components/ui/SmartSearchInput'
+import { useCompare } from '@/components/providers/CompareProvider'
+import { computeExplainableWsmMatch, type MatchSearchPreferences } from '@/lib/algorithms/explainableMatch'
+import type { SearchSuggestionItem } from '@/app/api/search/suggestions/route'
 import { createClient } from '@/lib/supabase/client'
-
-const CompareModal = dynamic(
-  () => import('@/components/ui/CompareModal').then((m) => m.CompareModal),
-  { ssr: false }
-)
 
 const FindIdealPropertyWizard = dynamic(
   () => import('@/components/ui/FindIdealPropertyWizard').then((m) => m.FindIdealPropertyWizard),
@@ -68,11 +69,13 @@ function ExploreContent() {
   const initialCategory = searchParams?.get('category') || ''
   const initialSubCategory = searchParams?.get('sub_category') || ''
   const initialType = searchParams?.get('type') || searchParams?.get('listing_type') || ''
+  const initialCity = searchParams?.get('city') || ''
   const initialQuery = searchParams?.get('q') || ''
   const initialWizard =
     searchParams?.get('mode') === 'wizard' || searchParams?.get('wizard') === 'open'
 
   const [keyword, setKeyword] = useState(initialQuery)
+  const [city, setCity] = useState(initialCity)
   const [category, setCategory] = useState(initialCategory === 'all' ? '' : initialCategory)
   const [subCategory, setSubCategory] = useState(initialSubCategory)
   const [listingType, setListingType] = useState(initialType === 'all' ? '' : initialType)
@@ -91,8 +94,10 @@ function ExploreContent() {
   const [isWizardActive, setIsWizardActive] = useState(initialWizard)
 
   const [favorites, setFavorites] = useState<string[]>([])
-  const [compareItems, setCompareItems] = useState<PropertyCompareItem[]>([])
-  const [isCompareOpen, setIsCompareOpen] = useState(false)
+  const compareCtx = useCompare()
+  const compareItems = compareCtx?.compareItems || []
+  const [isSavingSearch, setIsSavingSearch] = useState(false)
+  const [saveSearchFeedback, setSaveSearchFeedback] = useState<{ ok: boolean; text: string } | null>(null)
   const [liveProperties, setLiveProperties] = useState<PropertyCompareItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchError, setSearchError] = useState<string | null>(null)
@@ -104,25 +109,37 @@ function ExploreContent() {
   const abortRef = useRef<AbortController | null>(null)
   const lastQueryKeyRef = useRef<string>('')
 
-  useEffect(() => {
-    try {
-      const savedCompare = localStorage.getItem('propnexa_compare_items')
-      if (savedCompare) {
-        const parsed = JSON.parse(savedCompare)
-        if (Array.isArray(parsed)) setCompareItems(parsed.slice(0, 4))
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [])
+  const setActiveComparePrefs = compareCtx?.setActivePreferences
+  const activeMatchPrefs: MatchSearchPreferences = React.useMemo(
+    () => ({
+      q: debouncedKeyword.trim() || undefined,
+      city: city.trim() || undefined,
+      category: category || undefined,
+      sub_category: subCategory || undefined,
+      listing_type: listingType || undefined,
+      min_price: debouncedMinPrice ? Number(debouncedMinPrice) : undefined,
+      max_price: debouncedMaxPrice ? Number(debouncedMaxPrice) : undefined,
+      bedrooms: bedrooms ? Number(bedrooms) : undefined,
+      amenities: selectedAmenities,
+    }),
+    [
+      debouncedKeyword,
+      city,
+      category,
+      subCategory,
+      listingType,
+      debouncedMinPrice,
+      debouncedMaxPrice,
+      bedrooms,
+      selectedAmenities,
+    ]
+  )
 
   useEffect(() => {
-    try {
-      localStorage.setItem('propnexa_compare_items', JSON.stringify(compareItems))
-    } catch {
-      // Ignore storage errors
+    if (setActiveComparePrefs) {
+      setActiveComparePrefs(activeMatchPrefs)
     }
-  }, [compareItems])
+  }, [activeMatchPrefs, setActiveComparePrefs])
 
   useEffect(() => {
     const modeWizard = searchParams?.get('mode') === 'wizard' || searchParams?.get('wizard') === 'open'
@@ -132,6 +149,7 @@ function ExploreContent() {
   const fetchProperties = useCallback(async (forceRefresh = false) => {
     const params = new URLSearchParams()
     if (debouncedKeyword.trim()) params.set('q', debouncedKeyword.trim())
+    if (city.trim()) params.set('city', city.trim())
     if (category) params.set('category', category)
     if (subCategory) params.set('sub_category', subCategory)
     if (listingType) params.set('listing_type', listingType)
@@ -172,7 +190,10 @@ function ExploreContent() {
           bedrooms: typeof p.bedrooms === 'number' && p.bedrooms > 0 ? p.bedrooms : null,
           bathrooms: typeof p.bathrooms === 'number' && p.bathrooms > 0 ? p.bathrooms : null,
           city: p.city,
+          state: p.state || '',
           locality: p.locality || '',
+          furnishing: p.furnishing || null,
+          parking: p.parking || null,
           amenities: Array.isArray(p.amenities) ? p.amenities : [],
           verification_stage: p.verification_stage,
           image_url: p.image_url || '',
@@ -266,31 +287,60 @@ function ExploreContent() {
   }
 
   const toggleCompare = (item: PropertyCompareItem) => {
-    setCompareItems((prev) => {
-      const exists = prev.some((p) => p.id === item.id)
-      const next = exists
-        ? prev.filter((p) => p.id !== item.id)
-        : prev.length >= 4
-        ? prev
-        : [...prev, item]
-      return next
-    })
-    // Best-effort DB sync in property_comparisons when signed in
-    void (async () => {
-      try {
-        const supabase = createClient()
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user || !item.id || item.id.length !== 36) return
-        const exists = compareItems.some((p) => p.id === item.id)
-        if (exists) {
-          await supabase.from('property_comparisons').delete().eq('user_id', user.id).eq('property_id', item.id)
-        } else if (compareItems.length < 4) {
-          await supabase.from('property_comparisons').upsert({ user_id: user.id, property_id: item.id })
-        }
-      } catch {
-        // Non-blocking
+    compareCtx?.toggleCompare(item)
+  }
+
+  const handleSelectSuggestion = (item: SearchSuggestionItem) => {
+    setKeyword(item.params.q ?? '')
+    setCity(item.params.city ?? '')
+    setCategory(item.params.category ?? '')
+    setSubCategory(item.params.sub_category ?? '')
+    setListingType(item.params.listing_type ?? '')
+    if (item.params.category === 'land' || item.params.category === 'commercial') {
+      setBedrooms('')
+      setBathrooms('')
+    }
+    setPage(1)
+  }
+
+  const handleSaveCurrentSearch = async () => {
+    setSaveSearchFeedback(null)
+    setIsSavingSearch(true)
+    try {
+      const labelParts = [
+        subCategory || category || 'Properties',
+        listingType ? `for ${listingType.toUpperCase()}` : '',
+        city || keyword.trim() || 'All Cities',
+        maxPrice ? `<= ₹${Number(maxPrice).toLocaleString('en-IN')}` : '',
+      ].filter(Boolean)
+      const res = await fetch('/api/saved-searches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: labelParts.join(' '),
+          criteria: activeMatchPrefs,
+          notify_on_match: true,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.status === 401) {
+        setSaveSearchFeedback({
+          ok: false,
+          text: 'Please sign in as a Customer to save searches and receive property alerts.',
+        })
+      } else if (!res.ok) {
+        setSaveSearchFeedback({ ok: false, text: data.error || 'Could not save search.' })
+      } else {
+        setSaveSearchFeedback({
+          ok: true,
+          text: 'Search saved! You will receive in-app alerts when matching properties are published or updated.',
+        })
       }
-    })()
+    } catch {
+      setSaveSearchFeedback({ ok: false, text: 'Unable to save search right now.' })
+    } finally {
+      setIsSavingSearch(false)
+    }
   }
 
   const toggleAmenity = (amenity: string) => {
@@ -302,6 +352,7 @@ function ExploreContent() {
 
   const resetFilters = () => {
     setKeyword('')
+    setCity('')
     setCategory('')
     setSubCategory('')
     setListingType('')
@@ -312,11 +363,13 @@ function ExploreContent() {
     setMinArea('')
     setSelectedAmenities([])
     setSortBy('newest')
+    setSaveSearchFeedback(null)
     setPage(1)
   }
 
   const hasActiveFilters = Boolean(
     keyword ||
+      city ||
       category ||
       subCategory ||
       listingType ||
@@ -339,13 +392,13 @@ function ExploreContent() {
             </Badge>
             <h1 className="text-3xl font-extrabold text-[#0F2D4A]">Explore Published Properties</h1>
             <p className="text-xs sm:text-sm text-gray-500 mt-1">
-              Search real owner-listed residential, commercial, and land properties with deterministic multi-criteria matching.
+              Search residential, commercial, and land properties with strict category/transaction filtering and explainable WSM matching.
             </p>
           </div>
 
           {compareItems.length > 0 && (
             <Button
-              onClick={() => setIsCompareOpen(true)}
+              onClick={() => compareCtx?.openCompareModal()}
               variant="secondary"
               className="font-bold gap-2"
             >
@@ -396,37 +449,20 @@ function ExploreContent() {
           {/* Filter Controls Panel */}
           <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-              {/* Search Input */}
+              {/* Search Input with Smart Search Suggestions */}
               <div className="sm:col-span-2 lg:col-span-2">
                 <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                  Location / Keyword / Natural Search
+                  Location / Keyword / Smart Search
                 </label>
-                <div className="relative">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-                    <input
-                    type="text"
-                    placeholder="e.g. Madurai land, Chennai house, villa, Anna Nagar..."
-                    value={keyword}
-                    onChange={(e) => {
-                      setKeyword(e.target.value)
-                      setPage(1)
-                    }}
-                    className="w-full pl-9 pr-8 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#10B981]"
-                  />
-                  {keyword && (
-                    <button
-                      type="button"
-                      aria-label="Clear search query"
-                      onClick={() => {
-                        setKeyword('')
-                        setPage(1)
-                      }}
-                      className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-700 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
+                <SmartSearchInput
+                  value={keyword}
+                  onChange={(val) => {
+                    setKeyword(val)
+                    setPage(1)
+                  }}
+                  onSelectSuggestion={handleSelectSuggestion}
+                  placeholder="e.g. Land in Sivakasi, House for rent, Ooty..."
+                />
               </div>
 
               {/* Category Select */}
@@ -697,9 +733,22 @@ function ExploreContent() {
             </div>
 
             {hasActiveFilters && (
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100 text-[11px]">
-                <span className="font-bold text-gray-400 uppercase tracking-wider mr-1">Active Criteria:</span>
-                {keyword.trim() && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-gray-400 uppercase tracking-wider mr-1">Active Criteria:</span>
+                  {city.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCity('')
+                        setPage(1)
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[#0F2D4A] font-semibold cursor-pointer"
+                    >
+                      City: {city.trim()} <X className="w-3 h-3" />
+                    </button>
+                  )}
+                  {keyword.trim() && (
                   <button
                     type="button"
                     onClick={() => {
@@ -774,6 +823,36 @@ function ExploreContent() {
                     {bedrooms}+ BHK <X className="w-3 h-3" />
                   </button>
                 )}
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isSavingSearch}
+                  onClick={handleSaveCurrentSearch}
+                  className="font-bold text-xs gap-1.5 border-[#10B981]/50 text-[#0F2D4A] hover:bg-emerald-50 shrink-0"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5 text-[#10B981]" />
+                  {isSavingSearch ? 'Saving...' : 'Save Search & Get Alerts'}
+                </Button>
+              </div>
+            )}
+
+            {saveSearchFeedback && (
+              <div
+                className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
+                  saveSearchFeedback.ok
+                    ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
+                    : 'bg-amber-50 border border-amber-200 text-amber-900'
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Bell className="w-3.5 h-3.5 shrink-0" /> {saveSearchFeedback.text}
+                </span>
+                <button type="button" onClick={() => setSaveSearchFeedback(null)} className="cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
             )}
           </div>
@@ -800,6 +879,17 @@ function ExploreContent() {
                 {liveProperties.map((property, idx) => {
                   const isFav = favorites.includes(property.id)
                   const isCompared = compareItems.some((p) => p.id === property.id)
+                  const wsmMatch = hasActiveFilters
+                    ? computeExplainableWsmMatch(
+                        {
+                          ...property,
+                          listing_type: property.listing_type as 'sale' | 'rent' | 'lease',
+                          amenities: property.amenities || [],
+                          status: 'published',
+                        },
+                        activeMatchPrefs
+                      )
+                    : null
 
                   return (
                     <ScrollReveal key={property.id} delayMs={(idx % 6) * 60}>
@@ -811,6 +901,12 @@ function ExploreContent() {
                         isCompared={isCompared}
                         onToggleCompare={toggleCompare}
                         onToggleFavorite={toggleFavorite}
+                        matchScore={
+                          wsmMatch?.hasMeaningfulPreferences && wsmMatch.isStrictFilterMatch
+                            ? wsmMatch.score
+                            : null
+                        }
+                        matchSummary={wsmMatch?.explanation}
                         priority={idx < 3}
                       />
                     </ScrollReveal>
@@ -883,14 +979,6 @@ function ExploreContent() {
               </div>
             </div>
           )}
-
-          {/* Side-by-Side Property Comparison Modal */}
-          <CompareModal
-            isOpen={isCompareOpen}
-            onClose={() => setIsCompareOpen(false)}
-            properties={compareItems}
-            onRemove={(id) => setCompareItems((prev) => prev.filter((p) => p.id !== id))}
-          />
         </>
       )}
     </div>

@@ -7,6 +7,7 @@ import {
 } from '@/lib/algorithms/similarityDetection.ts'
 import { isVideoUrl } from '@/lib/supabase/storage'
 import { matchesRequestedCategoryAndType } from '@/lib/search/propertySearchService.ts'
+import { buildSafeApiErrorPayload } from '@/lib/utils/supabaseError.ts'
 
 export async function GET(request: NextRequest) {
   try {
@@ -121,8 +122,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ success: true, similarProperties: topSimilar })
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Failed to retrieve similar properties'
-    return NextResponse.json({ error: msg }, { status: 500 })
+    const safeErr = buildSafeApiErrorPayload(err, 'Failed to retrieve similar properties')
+    return NextResponse.json(safeErr.body, { status: safeErr.status })
   }
 }
 

@@ -7,6 +7,8 @@ import { MapPin, Bed, Bath, Maximize, ShieldCheck, Heart, Layers } from 'lucide-
 import { Badge } from '@/components/ui/Badge'
 import { buttonVariants } from '@/components/ui/Button'
 import { getCategoryFallbackImage } from '@/lib/utils/propertyFallbackImage'
+import { SharePropertyControl } from '@/components/ui/SharePropertyControl'
+import { useCompare } from '@/components/providers/CompareProvider'
 
 import { PropertyCompareItem } from '@/components/ui/CompareModal'
 
@@ -20,9 +22,13 @@ export interface PropertyItem {
   area_sqft?: number | null
   bedrooms?: number | null
   bathrooms?: number | null
+  furnishing?: string | null
+  parking?: string | null
   city: string
   locality?: string
+  state?: string
   address?: string
+  amenities?: string[]
   verification_stage?: string
   image_url?: string
   is_favorite?: boolean
@@ -34,6 +40,9 @@ interface PropertyCardProps {
   isCompared?: boolean
   onToggleCompare?: (property: PropertyCompareItem) => void
   onToggleFavorite?: (id: string) => void
+  matchScore?: number | null
+  matchSummary?: string
+  detailHref?: string
   priority?: boolean
   className?: string
 }
@@ -45,12 +54,19 @@ const canOptimizeCardImage = (url: string) =>
 
 export const PropertyCard = React.memo(function PropertyCard({
   property,
-  isCompared = false,
+  isCompared,
   onToggleCompare,
   onToggleFavorite,
+  matchScore,
+  matchSummary,
+  detailHref,
   priority = false,
   className = '',
 }: PropertyCardProps) {
+  const compareCtx = useCompare()
+  const resolvedIsCompared = isCompared ?? (compareCtx ? compareCtx.isCompared(property.id) : false)
+  const resolvedToggleCompare = onToggleCompare ?? compareCtx?.toggleCompare
+
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const fallbackImage = getCategoryFallbackImage(property.category, property.sub_category)
   const rawImg = property.image_url && property.image_url.trim() ? property.image_url : fallbackImage
@@ -74,8 +90,8 @@ export const PropertyCard = React.memo(function PropertyCard({
   const handleCompareClick = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    if (onToggleCompare) {
-      onToggleCompare(property)
+    if (resolvedToggleCompare) {
+      resolvedToggleCompare(property)
     }
   }
 
@@ -161,17 +177,36 @@ export const PropertyCard = React.memo(function PropertyCard({
           <span className="bg-[#0F2D4A]/80 backdrop-blur-md text-white px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider">
             {property.listing_type}
           </span>
+          {typeof matchScore === 'number' && matchScore > 0 && (
+            <span
+              title={matchSummary || `${matchScore}% WSM Match`}
+              className="bg-[#10B981]/95 backdrop-blur-md text-white px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shadow-xs"
+            >
+              {matchScore}% Match
+            </span>
+          )}
         </div>
 
-        {/* Favorite & Compare Action Overlay */}
+        {/* Share, Compare & Favorite Action Overlay */}
         <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-          {onToggleCompare && (
+          <SharePropertyControl
+            id={property.id}
+            title={property.title}
+            price={property.price}
+            listingType={property.listing_type}
+            city={property.city}
+            locality={property.locality}
+            compact
+          />
+
+          {resolvedToggleCompare && (
             <button
               type="button"
               onClick={handleCompareClick}
-              title={isCompared ? 'Remove from Compare' : 'Compare Property'}
+              title={resolvedIsCompared ? 'Remove from Compare' : 'Add to Compare'}
+              aria-label={resolvedIsCompared ? 'Remove from Compare' : 'Add to Compare'}
               className={`p-2 rounded-full backdrop-blur-md transition-all cursor-pointer ${
-                isCompared
+                resolvedIsCompared
                   ? 'bg-[#10B981] text-white'
                   : 'bg-white/80 text-gray-700 hover:bg-white hover:text-[#0F2D4A]'
               }`}
@@ -234,7 +269,7 @@ export const PropertyCard = React.memo(function PropertyCard({
 
         {/* Action Button */}
         <Link
-          href={`/property/${property.id}`}
+          href={detailHref || `/property/${property.id}`}
           className={buttonVariants({
             variant: 'outline',
             size: 'sm',

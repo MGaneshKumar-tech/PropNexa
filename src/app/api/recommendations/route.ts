@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { buildSafeApiErrorPayload } from '@/lib/utils/supabaseError.ts'
 import {
   rankRecommendations,
   CustomerRequirement,
@@ -190,7 +191,7 @@ export async function POST(request: NextRequest) {
       recommendations,
     })
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Recommendation processing failed'
-    return NextResponse.json({ error: msg }, { status: 500 })
+    const safeErr = buildSafeApiErrorPayload(err, 'Recommendation processing failed')
+    return NextResponse.json(safeErr.body, { status: safeErr.status })
   }
 }

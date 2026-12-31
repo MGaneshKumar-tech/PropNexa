@@ -32,6 +32,8 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { PropertyCard, PropertyItem } from '@/components/ui/PropertyCard'
 import { FeaturedListingsSection } from '@/components/ui/FeaturedListingsSection'
+import { HomeHeroSearchForm } from '@/components/ui/HomeHeroSearchForm'
+import { HomePersonalizedSection } from '@/components/ui/HomePersonalizedSection'
 import { ScrollReveal } from '@/components/ui/ScrollReveal'
 
 export const metadata: Metadata = {
@@ -67,61 +69,8 @@ export default function HomePage() {
                   PropNexa evaluates multi-attribute tradeoffs using the Weighted Sum Model (WSM), connects owners with seekers via reverse requirement matching, flags duplicate listings with Jaccard similarity, and guarantees concurrency-safe visit bookings.
                 </p>
 
-                {/* Hero Search Box */}
-                <form action="/explore" method="GET" className="bg-white p-3 sm:p-4 rounded-2xl shadow-xl border border-gray-100/80 max-w-2xl mx-auto lg:mx-0 space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 ml-1">Location</label>
-                      <div className="flex items-center bg-gray-50 rounded-xl px-3 py-2 border border-gray-200">
-                        <MapPin className="w-4 h-4 text-[#10B981] mr-2 shrink-0" />
-                        <input
-                          name="q"
-                          type="text"
-                          placeholder="Adyar, Chennai, Bangalore..."
-                          className="w-full text-xs bg-transparent focus:outline-none text-gray-800 placeholder-gray-400 font-medium"
-                        />
-                      </div>
-                    </div>
-
-                      <div className="relative">
-                      <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 ml-1">Category</label>
-                      <select name="category" className="w-full text-xs bg-gray-50 rounded-xl px-3 py-2 border border-gray-200 focus:outline-none text-gray-800 font-medium cursor-pointer">
-                        <option value="all">All Categories</option>
-                        <option value="residential">Residential</option>
-                        <option value="commercial">Commercial</option>
-                        <option value="land">Plots & Land</option>
-                      </select>
-                    </div>
-
-                    <div className="relative">
-                      <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 ml-1">Listing Type</label>
-                      <select name="type" className="w-full text-xs bg-gray-50 rounded-xl px-3 py-2 border border-gray-200 focus:outline-none text-gray-800 font-medium cursor-pointer">
-                        <option value="all">All Types</option>
-                        <option value="rent">For Rent</option>
-                        <option value="sale">For Sale</option>
-                        <option value="lease">Long Lease</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button type="submit" variant="secondary" size="lg" className="flex-1 font-bold shadow-md gap-2">
-                      <Search className="w-5 h-5" />
-                      Search Properties
-                    </Button>
-                    <Link
-                      href="/how-it-works"
-                      className={buttonVariants({
-                        variant: 'outline',
-                        size: 'lg',
-                        className: 'font-bold border-[#0F2D4A]/20 text-[#0F2D4A] gap-1.5',
-                      })}
-                    >
-                      <SlidersHorizontal className="w-4 h-4 text-[#10B981]" />
-                      Algorithm Sandbox
-                    </Link>
-                  </div>
-                </form>
+                {/* Hero Search Box with Smart Search Suggestions */}
+                <HomeHeroSearchForm />
 
                 {/* Algorithmic Highlights */}
                 <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs text-gray-600 font-semibold">
@@ -458,7 +407,7 @@ export default function HomePage() {
                   <CardDescription className="text-xs">Industrial Storage, Fulfillment Hubs, and Logistics Yards.</CardDescription>
                 </CardHeader>
                 <CardContent className="pt-0">
-                  <Link href="/explore?category=commercial&sub_category=Warehouse" className="text-xs font-bold text-[#0F2D4A] group-hover:text-[#10B981] flex items-center gap-1">
+                  <Link href="/explore?sub_category=Warehouse" className="text-xs font-bold text-[#0F2D4A] group-hover:text-[#10B981] flex items-center gap-1">
                     Explore Warehouses <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </CardContent>
@@ -489,6 +438,7 @@ export default function HomePage() {
             </ScrollReveal>
 
             <FeaturedListingsSection />
+            <HomePersonalizedSection />
           </div>
         </section>
 

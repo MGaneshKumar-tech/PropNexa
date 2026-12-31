@@ -32,13 +32,22 @@ import {
   ChevronLeft,
   ChevronRight,
   Video,
-  Edit3
+  Edit3,
+  Layers,
+  Scale,
 } from 'lucide-react'
 import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { Button, buttonVariants } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
+import { SharePropertyControl } from '@/components/ui/SharePropertyControl'
+import { useCompare } from '@/components/providers/CompareProvider'
+import {
+  computeExplainableWsmMatch,
+  type ExplainableMatchResult,
+  type MatchSearchPreferences,
+} from '@/lib/algorithms/explainableMatch'
 import { createClient } from '@/lib/supabase/client'
 import { isVideoUrl } from '@/lib/supabase/storage'
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
@@ -139,6 +148,8 @@ export default function PropertyDetailPage() {
 
   // Similar Properties Recommendations State
   const [similarProps, setSimilarProps] = useState<any[]>([])
+  const [wsmBreakdown, setWsmBreakdown] = useState<ExplainableMatchResult | null>(null)
+  const compareCtx = useCompare()
 
   // Report Listing State
   const [isReportModalOpen, setIsReportModalOpen] = useState(false)
@@ -323,17 +334,78 @@ export default function PropertyDetailPage() {
         // Show main property details immediately while secondary metadata resolves
         setIsLoadingProperty(false)
 
-        // Record property view in background without blocking render
-        void supabase
-          .from('property_views')
-          .insert({ property_id: liveProp.id, viewer_id: user?.id || null })
-          .then(() => {}, () => {})
+        // Record recently viewed entry (authenticated DB dedup + localStorage fallback for guest continuity)
+        if (user) {
+          void fetch('/api/recently-viewed', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ property_id: liveProp.id }),
+          }).catch(() => {})
+        } else {
+          void supabase
+            .from('property_views')
+            .insert({ property_id: liveProp.id, viewer_id: null })
+            .then(() => {}, () => {})
+        }
+        try {
+          const rawHist = localStorage.getItem('propnexa_recent_views')
+          const prevHist = rawHist ? JSON.parse(rawHist) : []
+          const nextHist = [
+            {
+              id: liveProp.id,
+              title: liveProp.title,
+              category: liveProp.category,
+              sub_category: liveProp.sub_category,
+              listing_type: liveProp.listing_type,
+              price: Number(liveProp.price),
+              city: liveProp.city,
+              locality: liveProp.locality || '',
+              image_url: realPhotos[0] || '',
+              viewed_at: new Date().toISOString(),
+            },
+            ...(Array.isArray(prevHist) ? prevHist.filter((item: any) => item?.id !== liveProp.id) : []),
+          ].slice(0, 12)
+          localStorage.setItem('propnexa_recent_views', JSON.stringify(nextHist))
+        } catch {
+          // Ignore storage restrictions
+        }
 
-        // Resolve profile, favorite status, transparency, and similar listings concurrently
+        // Compute Explainable WSM match from active search preferences or saved customer requirements
+        const loadedListingObj = {
+          id: liveProp.id,
+          title: liveProp.title,
+          category: liveProp.category,
+          sub_category: liveProp.sub_category,
+          listing_type: liveProp.listing_type as 'sale' | 'rent' | 'lease',
+          price: Number(liveProp.price),
+          area_sqft: typeof liveProp.area_sqft === 'number' ? liveProp.area_sqft : null,
+          bedrooms: typeof liveProp.bedrooms === 'number' ? liveProp.bedrooms : null,
+          bathrooms: typeof liveProp.bathrooms === 'number' ? liveProp.bathrooms : null,
+          city: liveProp.city,
+          locality: liveProp.locality || '',
+          state: liveProp.state || '',
+          amenities: Array.isArray(liveProp.amenities) ? liveProp.amenities : [],
+          status: liveProp.status,
+          is_demo: Boolean(liveProp.is_demo),
+        }
+        let activePrefs: MatchSearchPreferences | null = compareCtx?.activePreferences || null
+        if (!activePrefs) {
+          try {
+            const rawPrefs = sessionStorage.getItem('propnexa_active_search_prefs')
+            if (rawPrefs) activePrefs = JSON.parse(rawPrefs)
+          } catch {
+            // Ignore
+          }
+        }
+        if (activePrefs) {
+          setWsmBreakdown(computeExplainableWsmMatch(loadedListingObj, activePrefs))
+        }
+
+        // Resolve profile, favorite status, saved requirements, transparency, and similar listings concurrently
         await Promise.all([
           (async () => {
             if (!user) return
-            const [profile, favRes] = await Promise.all([
+            const [profile, favRes, reqRes] = await Promise.all([
               fetchOwnProfile(supabase, user.id),
               supabase
                 .from('saved_properties')
@@ -341,10 +413,31 @@ export default function PropertyDetailPage() {
                 .eq('user_id', user.id)
                 .eq('property_id', propertyId)
                 .maybeSingle(),
+              !activePrefs ? fetch('/api/requirements').catch(() => null) : Promise.resolve(null),
             ])
             if (isCancelled) return
             setUserRole(profile?.role || 'customer')
             if (favRes.data) setIsFavorite(true)
+            if (!activePrefs && reqRes && reqRes.ok) {
+              const reqData = await reqRes.json().catch(() => ({}))
+              const savedReq = (reqData.requirements || [])[0]
+              if (savedReq) {
+                setWsmBreakdown(
+                  computeExplainableWsmMatch(loadedListingObj, {
+                    category: savedReq.category,
+                    sub_category: savedReq.property_type || undefined,
+                    listing_type: savedReq.transaction_type,
+                    city: savedReq.city,
+                    locality: savedReq.locality || undefined,
+                    min_price: Number(savedReq.min_budget) || undefined,
+                    max_price: Number(savedReq.max_budget) || undefined,
+                    flexible_budget: Boolean(savedReq.flexible_budget),
+                    bedrooms: Number(savedReq.bedrooms) || undefined,
+                    amenities: Array.isArray(savedReq.amenities) ? savedReq.amenities : [],
+                  })
+                )
+              }
+            }
           })(),
           (async () => {
             try {
@@ -659,8 +752,8 @@ export default function PropertyDetailPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 text-left md:text-right">
-            <div>
+          <div className="flex flex-wrap items-center gap-2.5 text-left md:text-right">
+            <div className="mr-2">
               <span className="text-[10px] text-gray-400 block uppercase font-extrabold tracking-wider">Asking Price</span>
               <span className="text-3xl font-extrabold text-[#0F2D4A]">
                 ₹ {property.price.toLocaleString('en-IN')}
@@ -669,12 +762,55 @@ export default function PropertyDetailPage() {
               </span>
             </div>
 
+            <SharePropertyControl
+              id={property.id}
+              title={property.title}
+              price={property.price}
+              listingType={property.listing_type}
+              city={property.city}
+              locality={property.locality}
+            />
+
+            {compareCtx && (
+              <Button
+                type="button"
+                variant={compareCtx.isCompared(property.id) ? 'secondary' : 'outline'}
+                size="sm"
+                onClick={() =>
+                  compareCtx.toggleCompare({
+                    id: property.id,
+                    title: property.title,
+                    category: property.category,
+                    sub_category: property.sub_category,
+                    listing_type: property.listing_type,
+                    price: property.price,
+                    area_sqft: property.area_sqft,
+                    bedrooms: property.bedrooms,
+                    bathrooms: property.bathrooms,
+                    furnishing: property.furnishing,
+                    parking: property.parking,
+                    city: property.city,
+                    locality: property.locality,
+                    state: property.state,
+                    amenities: property.amenities,
+                    verification_stage: property.raw_verification_stage,
+                    image_url: property.hasRealPhotos ? property.images[0] : '',
+                  })
+                }
+                className="font-bold gap-1.5"
+              >
+                <Layers className="w-4 h-4" />
+                {compareCtx.isCompared(property.id) ? 'Added to Compare' : 'Compare'}
+              </Button>
+            )}
+
             <button
               onClick={handleToggleFavorite}
-              className={`p-3 rounded-2xl border transition-all ${
+              className={`p-3 rounded-2xl border transition-all cursor-pointer ${
                 isFavorite ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-gray-200 text-gray-500 hover:bg-slate-50'
               }`}
               title="Save to favorites"
+              aria-label="Save to favorites"
             >
               <Heart className={`w-5 h-5 ${isFavorite ? 'fill-current' : ''}`} />
             </button>
@@ -925,6 +1061,74 @@ export default function PropertyDetailPage() {
                       </CardContent>
                     </Card>
                   )}
+
+            {/* EXPLAINABLE WSM PROPERTY RECOMMENDATION BREAKDOWN */}
+            <Card className="border-emerald-200/80 shadow-xs overflow-hidden">
+              <CardHeader className="bg-emerald-50/60 border-b border-emerald-100 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-base text-[#0F2D4A] flex items-center gap-2">
+                    <Scale className="w-5 h-5 text-[#10B981]" /> Explainable WSM Match Analysis
+                  </CardTitle>
+                  {wsmBreakdown?.hasMeaningfulPreferences && wsmBreakdown.isStrictFilterMatch && (
+                    <Badge variant="mint" className="text-xs font-extrabold">
+                      {wsmBreakdown.score}% Match
+                    </Badge>
+                  )}
+                </div>
+                <CardDescription className="text-xs">
+                  Weighted Sum Model weights: Location (30%), Budget (30%), Property Type (15%), Bedrooms (15%), Amenities (10%).
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-5">
+                {wsmBreakdown?.hasMeaningfulPreferences ? (
+                  <div className="space-y-4">
+                    <p className="text-xs font-semibold text-[#0F2D4A] bg-slate-50 border border-gray-200 rounded-xl p-3">
+                      {wsmBreakdown.explanation}
+                    </p>
+                    <div className="space-y-2.5">
+                      {wsmBreakdown.contributions.map((c) => {
+                        const barWidth = Math.min(100, Math.max(0, c.percentScore))
+                        return (
+                          <div key={c.key} className="space-y-1 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[#0F2D4A]">{c.label}</span>
+                              <span className="font-extrabold text-[#10B981]">
+                                {c.earnedPoints}/{c.maxPoints} ({c.percentScore}%)
+                              </span>
+                            </div>
+                            <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  c.status === 'matched'
+                                    ? 'bg-[#10B981]'
+                                    : c.status === 'partial'
+                                    ? 'bg-amber-400'
+                                    : 'bg-rose-400'
+                                }`}
+                                style={{ width: `${barWidth}%` }}
+                              />
+                            </div>
+                            <p className="text-[11px] text-gray-500">{c.detail}</p>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-gray-600">
+                    <p>
+                      Search in Explore Properties or save preferences in Find My Ideal Property to see an explainable point-by-point WSM score for this listing.
+                    </p>
+                    <Link
+                      href="/explore?mode=wizard"
+                      className={buttonVariants({ variant: 'outline', size: 'sm', className: 'font-bold shrink-0' })}
+                    >
+                      Set Search Preferences
+                    </Link>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
             {/* PROPERTY INTEREST & OFFER TRANSPARENCY CARD */}
             <Card className="border-gray-200 shadow-xs overflow-hidden">

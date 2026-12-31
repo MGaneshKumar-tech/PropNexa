@@ -12,6 +12,8 @@ import {
   invalidatePublishedPropertiesCache,
   matchesRequestedCategoryAndType,
 } from '@/lib/search/propertySearchService.ts'
+import { buildSafeApiErrorPayload } from '@/lib/utils/supabaseError.ts'
+import { dispatchSavedSearchAlertsForProperty } from '@/lib/alerts/savedSearchAlerts.ts'
 
 interface PublicPropertySearchParams {
   city: string
@@ -61,6 +63,8 @@ async function runPublishedPropertiesQuery(filters: PublicPropertySearchParams, 
         city,
         state,
         locality,
+        furnishing,
+        parking,
         amenities,
         status,
         verification_stage,
@@ -286,8 +290,8 @@ export async function GET(request: NextRequest) {
       }
     )
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Property search query failed'
-    return NextResponse.json({ error: msg }, { status: 500 })
+    const safeErr = buildSafeApiErrorPayload(err, 'Property search query failed')
+    return NextResponse.json(safeErr.body, { status: safeErr.status })
   }
 }
 
@@ -457,6 +461,10 @@ export async function POST(request: NextRequest) {
     invalidatePublishedPropertiesCache()
     revalidateTag('published-properties', 'max')
 
+    if (newProperty.status === 'published') {
+      await dispatchSavedSearchAlertsForProperty(newProperty as any, 'new_match').catch(() => {})
+    }
+
     return NextResponse.json({
       success: true,
       property: newProperty,
@@ -490,7 +498,7 @@ export async function PATCH(request: NextRequest) {
     // Verify ownership
     const { data: existing, error: fetchErr } = await supabase
       .from('properties')
-      .select('owner_id, status, verification_stage')
+      .select('owner_id, status, verification_stage, price')
       .eq('id', propertyId)
       .single()
 
@@ -643,6 +651,18 @@ export async function PATCH(request: NextRequest) {
 
     invalidatePublishedPropertiesCache()
     revalidateTag('published-properties', 'max')
+
+    if (updatedProperty.status === 'published') {
+      const becamePublished = existing.status !== 'published'
+      const priceChanged =
+        existing.status === 'published' &&
+        Number(existing.price) !== Number(updatedProperty.price)
+      if (becamePublished) {
+        await dispatchSavedSearchAlertsForProperty(updatedProperty as any, 'new_match').catch(() => {})
+      } else if (priceChanged) {
+        await dispatchSavedSearchAlertsForProperty(updatedProperty as any, 'price_update').catch(() => {})
+      }
+    }
 
     return NextResponse.json({ success: true, property: updatedProperty })
   } catch (err: unknown) {

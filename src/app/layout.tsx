@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { BrandedIntro } from "@/components/ui/BrandedIntro";
 import { PropNexaAssistant } from "@/components/ui/PropNexaAssistant";
+import { CompareProvider } from "@/components/providers/CompareProvider";
 
 // Offline-first system font variables
 const geistSans = { variable: "font-sans" };
@@ -71,10 +72,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-full flex flex-col bg-[#FAFCFB] text-[#0F2D4A] antialiased">
         <BrandedIntro />
-        <div id="app-content" className="flex-1 flex flex-col min-h-full">
-          {children}
-        </div>
-        <PropNexaAssistant />
+        <CompareProvider>
+          <div id="app-content" className="flex-1 flex flex-col min-h-full">
+            {children}
+          </div>
+          <PropNexaAssistant />
+        </CompareProvider>
       </body>
     </html>
   );

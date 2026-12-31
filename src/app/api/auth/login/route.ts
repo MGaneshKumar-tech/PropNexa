@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { fetchOwnProfile } from '@/lib/security/profileAccess.ts'
 import { checkRateLimit } from '@/lib/security/rateLimit.ts'
+import { isSupabaseConnectionError, buildSafeApiErrorPayload } from '@/lib/utils/supabaseError.ts'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -49,6 +50,16 @@ export async function POST(request: NextRequest) {
     })
 
     if (authError) {
+      if (isSupabaseConnectionError(authError)) {
+        return NextResponse.json(
+          {
+            error:
+              'Authentication service is temporarily unreachable. Please confirm the Supabase project is active and retry.',
+            code: 'SUPABASE_UNREACHABLE',
+          },
+          { status: 503 }
+        )
+      }
       const msg = authError.message || ''
       if (msg.includes('Email not confirmed')) {
         return NextResponse.json(
@@ -100,7 +111,7 @@ export async function POST(request: NextRequest) {
       redirectTo: targetPath,
     })
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Authentication service failed.'
-    return NextResponse.json({ error: msg }, { status: 500 })
+    const safeErr = buildSafeApiErrorPayload(err, 'Authentication service failed.')
+    return NextResponse.json(safeErr.body, { status: safeErr.status })
   }
 }

@@ -19,7 +19,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 
-import { createClient } from '@/lib/supabase/client'
+import { createClient, resetSupabaseAuthCooldown } from '@/lib/supabase/client'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -37,6 +37,8 @@ function LoginForm() {
       ? 'Authentication link could not be completed. Please sign in with your credentials.'
       : urlErrorParam === 'session_expired'
       ? 'Your session has expired. Please sign in again.'
+      : urlErrorParam === 'service_unavailable'
+      ? 'PropNexa could not reach the authentication server right now. Please try again in a moment.'
       : null
 
   const [email, setEmail] = useState('')
@@ -98,6 +100,7 @@ function LoginForm() {
       return
     }
     setLoading(true)
+    resetSupabaseAuthCooldown()
     try {
       const supabase = createClient()
       const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/settings` : undefined
@@ -129,6 +132,7 @@ function LoginForm() {
     }
 
     setLoading(true)
+    resetSupabaseAuthCooldown()
 
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 15000)
