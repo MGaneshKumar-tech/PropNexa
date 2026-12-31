@@ -11,7 +11,7 @@ ALTER TABLE public.saved_searches
 -- 2. SAVED SEARCH ALERTS LOG (Prevents duplicate alerts)
 -- ========================================================
 CREATE TABLE IF NOT EXISTS public.saved_search_alerts (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     saved_search_id UUID NOT NULL REFERENCES public.saved_searches(id) ON DELETE CASCADE,
     customer_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     property_id UUID NOT NULL REFERENCES public.properties(id) ON DELETE CASCADE,
