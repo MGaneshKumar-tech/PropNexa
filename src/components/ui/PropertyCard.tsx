@@ -187,7 +187,7 @@ export const PropertyCard = React.memo(function PropertyCard({
           )}
         </div>
 
-        {/* Share, Compare & Favorite Action Overlay */}
+        {/* Share & Favorite Action Overlay */}
         <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
           <SharePropertyControl
             id={property.id}
@@ -198,22 +198,6 @@ export const PropertyCard = React.memo(function PropertyCard({
             locality={property.locality}
             compact
           />
-
-          {resolvedToggleCompare && (
-            <button
-              type="button"
-              onClick={handleCompareClick}
-              title={resolvedIsCompared ? 'Remove from Compare' : 'Add to Compare'}
-              aria-label={resolvedIsCompared ? 'Remove from Compare' : 'Add to Compare'}
-              className={`p-2 rounded-full backdrop-blur-md transition-all cursor-pointer ${
-                resolvedIsCompared
-                  ? 'bg-[#10B981] text-white'
-                  : 'bg-white/80 text-gray-700 hover:bg-white hover:text-[#0F2D4A]'
-              }`}
-            >
-              <Layers className="w-4 h-4" />
-            </button>
-          )}
 
           <button
             type="button"
@@ -267,17 +251,37 @@ export const PropertyCard = React.memo(function PropertyCard({
           </div>
         )}
 
-        {/* Action Button */}
-        <Link
-          href={detailHref || `/property/${property.id}`}
-          className={buttonVariants({
-            variant: 'outline',
-            size: 'sm',
-            className: 'w-full font-bold group-hover:border-[#10B981] group-hover:text-[#10B981]',
-          })}
-        >
-          View Details
-        </Link>
+        {/* Action Buttons */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <Link
+            href={detailHref || `/property/${property.id}`}
+            className={buttonVariants({
+              variant: 'outline',
+              size: 'sm',
+              className: 'flex-1 font-bold group-hover:border-[#10B981] group-hover:text-[#10B981]',
+            })}
+          >
+            View Details
+          </Link>
+
+          {resolvedToggleCompare && (
+            <button
+              type="button"
+              onClick={handleCompareClick}
+              aria-pressed={resolvedIsCompared}
+              aria-label={resolvedIsCompared ? 'Remove from Compare' : 'Add to Compare'}
+              title={resolvedIsCompared ? 'Remove from Compare' : 'Add to Compare'}
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold border transition-all cursor-pointer shrink-0 ${
+                resolvedIsCompared
+                  ? 'bg-[#10B981] text-white border-[#10B981] shadow-xs hover:bg-[#059669]'
+                  : 'bg-slate-50 text-[#0F2D4A] border-gray-200 hover:bg-white hover:border-[#0F2D4A]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>{resolvedIsCompared ? 'Added to Compare' : 'Compare'}</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

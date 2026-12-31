@@ -258,10 +258,17 @@ test('Features 1, 4, 5, 7 & Security: Route guards, compare limit, share privacy
     'utf8'
   )
 
-  // Feature 1: 2-4 comparison limit & Not specified handling
+  // Feature 1: 2-4 comparison limit, visible card CTA, dock actions & Not specified handling
   assert.match(compareProvider, /MAX_COMPARE_ITEMS\s*=\s*4/)
+  assert.match(compareProvider, /You can compare up to \$\{MAX_COMPARE_ITEMS\} properties at a time/)
+  assert.match(compareProvider, /Compare Side-by-Side/)
+  assert.match(compareProvider, /Full View/)
+  assert.match(compareProvider, /Clear All/)
   assert.match(compareModal, /Not specified/)
   assert.match(compareModal, /PropertyComparisonTable/)
+  assert.match(propertyCard, /<Layers\b/)
+  assert.match(propertyCard, /Added to Compare/)
+  assert.match(propertyCard, /View Details/)
 
   // Feature 5: Public share link only, no owner PII or contact leak
   assert.match(shareControl, /navigator\.share/)

@@ -1449,6 +1449,7 @@ function CustomerDashboardContent() {
         {activeTab === 'wizard' && (
           <div className="space-y-6">
             <FindIdealPropertyWizard
+              onCompareAdd={toggleCompare}
               onRequirementSaved={() => {
                 fetchRequirements()
                 switchTab('recommendations')
@@ -1590,13 +1591,14 @@ function CustomerDashboardContent() {
                                     image_url: prop.image_url || '',
                                   })
                                 }
-                                className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
                                   isCompared
-                                    ? 'bg-[#0F2D4A] text-white border-[#0F2D4A]'
-                                    : 'bg-white text-gray-700 border-gray-200 hover:border-[#0F2D4A]'
+                                    ? 'bg-[#10B981] text-white border-[#10B981]'
+                                    : 'bg-white text-[#0F2D4A] border-gray-200 hover:border-[#0F2D4A]'
                                 }`}
                               >
-                                {isCompared ? 'Compared' : '+ Compare'}
+                                <Layers className="w-3 h-3" />
+                                {isCompared ? 'Added to Compare' : 'Compare'}
                               </button>
                               <SharePropertyControl
                                 id={prop.id}

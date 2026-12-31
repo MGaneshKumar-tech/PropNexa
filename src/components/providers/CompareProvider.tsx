@@ -61,6 +61,12 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
     }
   }, [compareItems])
 
+  useEffect(() => {
+    if (!compareNotice) return
+    const timer = setTimeout(() => setCompareNotice(null), 4500)
+    return () => clearTimeout(timer)
+  }, [compareNotice])
+
   const setActivePreferences = useCallback((prefs: MatchSearchPreferences | null) => {
     setActivePreferencesState(prefs)
     try {
@@ -161,8 +167,8 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
 
       {/* Floating Comparison Bar (Persists Across Exploration & Details) */}
       {!hideFloatingTray && compareItems.length > 0 && (
-        <div className="fixed bottom-4 left-4 right-20 sm:right-24 z-40 pointer-events-none flex justify-center sm:justify-start">
-          <div className="pointer-events-auto bg-[#0F2D4A] text-white rounded-2xl shadow-2xl border border-white/15 px-4 py-2.5 flex flex-wrap items-center gap-3 max-w-2xl">
+        <div className="fixed bottom-20 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-44 z-40 pointer-events-none flex justify-center sm:justify-start">
+          <div className="pointer-events-auto w-full sm:w-auto bg-[#0F2D4A] text-white rounded-2xl shadow-2xl border border-white/15 px-3.5 sm:px-4 py-2.5 flex flex-wrap items-center gap-2.5 sm:gap-3 max-w-3xl">
             <div className="flex items-center gap-2 text-xs font-bold">
               <Layers className="w-4 h-4 text-[#10B981] shrink-0" />
               <span>Compare ({compareItems.length}/{MAX_COMPARE_ITEMS})</span>
@@ -187,7 +193,7 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
               ))}
             </div>
 
-            <div className="flex items-center gap-2 ml-auto">
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
               <Button
                 type="button"
                 variant="secondary"
@@ -195,7 +201,7 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
                 onClick={() => setIsModalOpen(true)}
                 className="font-bold text-xs py-1 px-3 cursor-pointer"
               >
-                {compareItems.length < 2 ? 'Add 1 More to Compare' : 'Compare Side-by-Side'}
+                Compare Side-by-Side
               </Button>
               <Link
                 href="/compare"
@@ -210,9 +216,9 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={clearCompare}
-                className="text-[11px] text-slate-300 hover:text-white underline px-1 cursor-pointer"
+                className="text-xs font-semibold text-slate-200 hover:text-white underline px-1.5 py-1 cursor-pointer"
               >
-                Clear
+                Clear All
               </button>
             </div>
           </div>
@@ -220,9 +226,17 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
       )}
 
       {compareNotice && (
-        <div className="fixed bottom-20 left-4 z-50 bg-amber-50 border border-amber-300 text-amber-900 px-3.5 py-2 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2">
+        <div
+          role="status"
+          className="fixed bottom-36 sm:bottom-20 left-3 right-3 sm:left-4 sm:right-auto z-50 bg-amber-50 border border-amber-300 text-amber-900 px-3.5 py-2.5 rounded-xl shadow-lg text-xs font-bold flex items-center justify-between gap-2 max-w-md"
+        >
           <span>{compareNotice}</span>
-          <button type="button" onClick={() => setCompareNotice(null)} className="cursor-pointer">
+          <button
+            type="button"
+            onClick={() => setCompareNotice(null)}
+            aria-label="Dismiss comparison limit notification"
+            className="cursor-pointer shrink-0"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
